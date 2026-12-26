@@ -235,7 +235,7 @@ const state = {
 const keys = {};
 addEventListener("keydown", e => { keys[e.code] = true; if (e.code === "KeyE") toggleCar(); });
 addEventListener("keyup", e => keys[e.code] = false);
-if ("ontouchstart" in innerWidth || navigator.maxTouchPoints > 0) document.body.classList.add("touch");
+if ("ontouchstart" in window || navigator.maxTouchPoints > 0) document.body.classList.add("touch");
 
 /* জয়স্টিক */
 const joy = { x: 0, y: 0, active: false };
@@ -541,6 +541,7 @@ document.getElementById("startBtn").addEventListener("click", () => {
   toast("🎮 শহরে স্বাগতম! গাড়ির কাছে গিয়ে E চাপো");
 });
 setMission(); updateHud();
+window.__gameReady = true;
 animate();
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;

@@ -42,6 +42,18 @@
   </div>
 </div>
 
+<script>
+window.addEventListener("error", function(e){
+  var b=document.getElementById("startBtn");
+  if(b && !window.__gameReady){ b.textContent="⚠️ লোড হচ্ছে না — ইন্টারনেট দেখে রিফ্রেশ করো"; }
+});
+setTimeout(function(){
+  var b=document.getElementById("startBtn");
+  if(b && !window.__gameReady && document.getElementById("startScreen").style.display!=="none"){
+    b.textContent="⏳ লোড হচ্ছে… একটু অপেক্ষা করো";
+  }
+},6000);
+</script>
 <script type="module" src="js/game.js"></script>
 </body>
 </html>
