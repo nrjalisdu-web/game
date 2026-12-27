@@ -13,8 +13,11 @@ Four players; the two sitting opposite each other are a team. Everyone
 first gets 5 cards and bids 7, 8, 9 or 10 tricks on those five alone.
 The winning bidder secretly hides one card — that suit becomes trump.
 Then 4 + 4 more cards are dealt (13 each) and the player after the
-bidder leads. You must follow the led suit if you can; when someone
-cannot, the hidden trump is revealed. Bidding 10 means playing solo
+bidder leads. You must follow the led suit if you can. If you cannot,
+a small "See the trump" button appears — revealing is your choice:
+discard any other card and the trump stays hidden, or tap the button
+to reveal it to everyone and then play a trump or any other card.
+Nobody is forced to reveal or to play trump. Bidding 10 means playing solo
 while your partner sits out — make it and you score 13. First team to
 52 points wins the match. Full rules are inside the game (Rules button).
 

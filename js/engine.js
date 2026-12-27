@@ -178,19 +178,44 @@
     if (events) events.push({ type: 'reveal', card: card, suit: state.trumpSuit });
   }
 
+  /* Can this player choose to see (reveal) the hidden trump right now?
+     Only on their own turn, mid-trick, when they hold no card of the led
+     suit and the trump is still hidden. Revealing is NEVER automatic:
+     a player who cannot follow may simply discard any other card and
+     the trump stays hidden (e.g. when their partner is already winning
+     the trick and they do not want to waste the trump). */
+  function canSeeTrump(state, seat) {
+    if (state.phase !== 'playing' || state.turn !== seat) return false;
+    if (state.trumpRevealed || !state.hiddenCard) return false;
+    if (state.currentTrick.length === 0) return false;
+    var led = state.currentTrick[0].card.suit;
+    return !state.hands[seat].some(function (c) { return c.suit === led; });
+  }
+
+  /* The player chooses to see the trump: the hidden card is revealed to
+     everyone and returns to the bidder's hand. After seeing it, the
+     player may play a trump card OR any other card — never forced. */
+  function seeTrump(state, seat) {
+    if (!canSeeTrump(state, seat)) {
+      throw fail('cannot_see_trump',
+        'You can only see the trump on your turn when you cannot follow suit');
+    }
+    var events = [];
+    revealTrump(state, events);
+    if (events.length) events[0].seat = seat;
+    return events;
+  }
+
   // Called whenever a player's turn begins in the playing phase.
   function ensureTurnReady(state, events) {
     if (state.phase !== 'playing') return;
     var seat = state.turn;
-    // bidder out of cards (hidden never revealed) -> hidden card comes back
+    // Bidder out of cards (hidden trump never revealed): the hidden card
+    // is the only card they have left, so it comes back into their hand.
+    // This is the ONLY automatic reveal — being unable to follow suit
+    // never reveals the trump by itself.
     if (seat === state.bidder && state.hands[seat].length === 0 && state.hiddenCard) {
       revealTrump(state, events);
-      return;
-    }
-    if (state.currentTrick.length > 0 && !state.trumpRevealed && state.hiddenCard) {
-      var led = state.currentTrick[0].card.suit;
-      var canFollow = state.hands[seat].some(function (c) { return c.suit === led; });
-      if (!canFollow) revealTrump(state, events);
     }
   }
 
@@ -201,9 +226,9 @@
     var led = state.currentTrick[0].card.suit;
     var follow = hand.filter(function (c) { return c.suit === led; });
     if (follow.length) return follow;
-    // No card of the led suit: the player may play ANY card they like —
-    // a trump (including the revealed hidden trump card, now back in hand)
-    // or any other card. Trump is never forced.
+    // No card of the led suit: the player may play ANY card they like,
+    // with or without seeing the trump first. If they have not seen it,
+    // the trump stays hidden. Trump is never forced, revealing neither.
     return hand.slice();
   }
 
@@ -366,6 +391,47 @@
       .sort(function (a, b) { return a.rank - b.rank; });
     return inSuit[0].id; // hide the lowest card of the long suit
   }
+  /* Does a bot choose to see the trump? Same choice a human gets.
+     Partner already winning -> almost never (don't waste the trump,
+     just discard). Opponent winning -> sometimes, more often when the
+     trick is valuable, late in the hand, or the bot is on the bidding
+     team (the trump is their team's suit). The bidder knows the trump
+     suit, so they look mainly when they actually hold a winning trump.
+     randValue is injectable so tests are deterministic. */
+  function botWantsSeeTrump(state, seat, randValue) {
+    if (!canSeeTrump(state, seat)) return false;
+    var r = (typeof randValue === 'number') ? randValue : Math.random();
+    var winner = trickWinner(state, state.currentTrick);
+    var partnerWinning = state.bid !== 10 && winner === partnerOf(seat);
+    if (partnerWinning) return r < 0.04;
+    var winningCard = state.currentTrick.filter(function (p) {
+      return p.seat === winner;
+    })[0].card;
+    var lastToPlay = state.currentTrick.length === activeSeats(state).length - 1;
+    var p;
+    if (seat === state.bidder) {
+      // knows the trump suit: look if a trump in hand would take the trick
+      var hasWinningTrump = state.hands[seat].some(function (c) {
+        if (c.suit !== state.trumpSuit) return false;
+        var trial = state.currentTrick.concat([{ seat: seat, card: c }]);
+        // simulate as if revealed
+        var was = state.trumpRevealed; state.trumpRevealed = true;
+        var wins = trickWinner(state, trial) === seat;
+        state.trumpRevealed = was;
+        return wins;
+      });
+      p = hasWinningTrump ? 0.85 : 0.08;
+    } else if (teamOf(seat) === teamOf(state.bidder)) {
+      p = 0.55; // partner of the bidder: trump is our suit
+    } else {
+      p = 0.32; // defender: revealing also arms the bidding team
+    }
+    if (winningCard.rank >= 13) p += 0.15;      // valuable trick
+    if (lastToPlay) p += 0.12;                  // guaranteed outcome
+    if (state.tricksPlayed >= 9) p += 0.15;     // late: tricks are precious
+    if (state.tricksPlayed <= 2) p -= 0.1;      // early: keep it hidden
+    return r < Math.max(0, Math.min(0.95, p));
+  }
   function botPlayCard(state, seat) {
     ensureTurnReady(state, []);
     var legal = legalCards(state, seat).slice()
@@ -430,7 +496,10 @@
       yourHand: viewerSeat == null ? [] : state.hands[viewerSeat].slice(),
       yourLegalBids: viewerSeat == null ? [] : legalBids(state, viewerSeat),
       yourLegalCards: viewerSeat == null ? []
-        : legalCards(state, viewerSeat).map(function (c) { return c.id; })
+        : legalCards(state, viewerSeat).map(function (c) { return c.id; }),
+      // true only for the player whose turn it is, when they cannot
+      // follow suit and may choose to see the trump
+      yourCanSeeTrump: viewerSeat == null ? false : canSeeTrump(state, viewerSeat)
     };
   }
 
@@ -439,10 +508,12 @@
     createMatch: createMatch, startHand: startHand, nextHand: nextHand,
     resetMatch: resetMatch, legalBids: legalBids, applyBid: applyBid,
     chooseTrump: chooseTrump, legalCards: legalCards, playCard: playCard,
+    canSeeTrump: canSeeTrump, seeTrump: seeTrump,
     continueAfterTrick: continueAfterTrick, ensureTurnReady: ensureTurnReady,
     scoreHand: scoreHand, activeSeats: activeSeats, teamOf: teamOf,
     partnerOf: partnerOf, dealerForced: dealerForced, snapshot: snapshot,
     botBid: botBid, botTrumpCard: botTrumpCard, botPlayCard: botPlayCard,
+    botWantsSeeTrump: botWantsSeeTrump,
     botWillingBid: botWillingBid, trickWinner: trickWinner
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

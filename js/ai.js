@@ -164,6 +164,25 @@
     return best.id;
   }
 
+  /* The bot's own choice to see the trump, exactly like a human's:
+     only when it cannot follow suit. Partner winning -> (almost) never;
+     opponent winning -> sometimes. Easy bots are sloppier about it. */
+  function wantsSeeTrump(state, seat, difficulty, randValue) {
+    if (!E.canSeeTrump(state, seat)) return false;
+    var r = (typeof randValue === 'number') ? randValue : Math.random();
+    if (difficulty === 'easy') {
+      var winner = E.trickWinner(state, state.currentTrick);
+      var partnerWinning = state.bid !== 10 && winner === E.partnerOf(seat);
+      return r < (partnerWinning ? 0.15 : 0.45);
+    }
+    if (difficulty === 'hard') {
+      // hard bots judge it well: use the engine heuristic as-is
+      return E.botWantsSeeTrump(state, seat, r);
+    }
+    // medium: same heuristic, a little more hesitant
+    return E.botWantsSeeTrump(state, seat, Math.min(0.999, r * 1.2));
+  }
+
   function play(state, seat, difficulty) {
     E.ensureTurnReady(state, []);
     var legal = E.legalCards(state, seat);
@@ -176,7 +195,8 @@
     return E.botPlayCard(state, seat);
   }
 
-  var api = { bid: bid, trumpCard: trumpCard, play: play, hardPlay: hardPlay };
+  var api = { bid: bid, trumpCard: trumpCard, play: play, hardPlay: hardPlay,
+              wantsSeeTrump: wantsSeeTrump };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.SaaterDaakAI = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -61,7 +61,7 @@
         '<p><strong>Players:</strong> Four players; the two sitting opposite each other form a team. A full 52-card deck, no jokers.</p>' +
         '<p><strong>Bidding:</strong> Everyone first gets 5 cards and bids on those five alone — 7, 8, 9 or 10 tricks. The more cards of one suit you hold, the stronger your bid. Bidding starts with the player after the dealer, and the dealer bids last. If nobody bids, the dealer must bid.</p>' +
         '<p><strong>Trump:</strong> The winning bidder secretly sets aside one of their five cards — that suit becomes trump, the strongest suit. Then 4 + 4 more cards are dealt, so everyone has 13.</p>' +
-        '<p><strong>Play:</strong> The player after the bidder leads the first trick. If you hold a card of the led suit, you must play it. When someone cannot follow the led suit, the hidden trump is revealed and that suit beats everything from then on. If you have no card of the led suit, you may play any card you like — a trump or anything else; you are never forced to play trump. Ace is highest, then King, Queen, Jack.</p>' +
+        '<p><strong>Play:</strong> The player after the bidder leads the first trick. If you hold a card of the led suit, you must play it. If you have no card of the led suit, a small “See the trump” button appears — seeing the trump is entirely your choice. You may simply play any other card and the trump stays hidden (for example when your partner is already winning the trick and you do not want to waste the trump). Or tap “See the trump”: the hidden card is revealed to everyone and that suit beats everything from then on — and even then you may play a trump card or any other card you like. Nobody is ever forced to reveal the trump or to play trump. Ace is highest, then King, Queen, Jack.</p>' +
         '<p><strong>Bid of 10:</strong> Bidding 10 means playing solo — your partner sits out while you face both opponents. Make 10 tricks and you score 13 points.</p>' +
         '<p><strong>Scoring:</strong> If the bid is made, the bidding team scores the number of tricks they took. The defenders score exactly 5 points if they take 5 or more tricks (even 7), and −5 if they take fewer than 5. If the bid fails, the bid amount is deducted.</p>' +
         '<p><strong>Winning:</strong> The first team to reach 52 points wins the match.</p>' +
@@ -96,6 +96,8 @@
       noBidsYet: 'No bids yet',
       chooseTrump: '🤫 Which card will you hide as trump? Tap that card',
       yourTurnDrag: 'Your turn — drag a card onto the table 👆',
+      cantFollow: 'Can\'t follow — play any card, or',
+      seeTrump: '👀 See the trump',
       trickOf: 'Trick {n} / {total}',
       mustFollow: 'You must play a card of the led suit',
       notYourTurn: 'Not your turn yet — please wait',
@@ -175,6 +177,7 @@
       err_not_playing: 'It is not playing time',
       err_not_play_turn: 'It is not your turn to play',
       err_card_not_legal: 'That card cannot be played now',
+      err_cannot_see_trump: 'You can only see the trump on your turn when you cannot follow suit',
       err_host_only: 'Only the host can start the next hand',
       ytLoadFail: 'YouTube could not load — check your internet connection and try again.',
       nowPlaying: '🎵 Playing in the background — it keeps playing with this panel closed.',
@@ -249,7 +252,7 @@
         '<p><strong>খেলোয়াড়:</strong> চারজন, মুখোমুখি দুজন করে এক দল। জোকার বাদে ৫২টা তাস।</p>' +
         '<p><strong>ডাক:</strong> প্রথমে সবাইকে ৫টা করে তাস দেওয়া হয়। ওই পাঁচটা দেখেই ডাক — ৭, ৮, ৯ বা ১০। যার হাতে একই রঙের তাস বেশি, তার ডাক জোরালো। ডাক শুরু হয় যে বেঁটেছে তার পরের জন থেকে, আর যে বেঁটেছে সে ডাকে সবার শেষে। কেউ ডাক না দিলে যে বেঁটেছে তাকেই শেষে ডাকতে হবে।</p>' +
         '<p><strong>রং:</strong> যে ডাক জিতবে, সে নিজের পাঁচটা তাস থেকে একটা তাস গোপনে লুকিয়ে রাখবে — ওই রঙটাই রং (সবচেয়ে শক্তিশালী)। তারপর আরও ৪+৪ করে তাস দেওয়া হয়, সবার হাতে মোট ১৩টা।</p>' +
-        '<p><strong>খেলা:</strong> প্রথম চাল দেয় ডাকদারের পরের জন। চালের রঙের তাস থাকলে সেটাই ফেলতে হবে। কারো কাছে চালের রঙ না থাকলে লুকানো রং খুলে যাবে, তখন থেকে ওই রঙই সবচেয়ে বড়। যার কাছে চালের রং নেই, সে নিজের মনের মতো যেকোনো তাস ফেলতে পারবে — রঙের তাসও ফেলতে পারে, আবার অন্য যেকোনো তাসও; রঙের তাস ফেলতেই হবে এমন কোনো বাধ্যবাধকতা নেই। টেক্কা সবচেয়ে বড়, তারপর সাহেব, বিবি, গোলাম।</p>' +
+        '<p><strong>খেলা:</strong> প্রথম চাল দেয় ডাকদারের পরের জন। চালের রঙের তাস থাকলে সেটাই ফেলতে হবে। যার কাছে চালের রং নেই, তার পাশে ছোট্ট “রং দেখো” বাটন আসবে — রং দেখা পুরোপুরি তার নিজের ইচ্ছা। সে চাইলে অন্য যেকোনো তাস ফেলে দিতে পারে, রং তখনো লুকানোই থাকবে (যেমন পার্টনারই পিঠ পাচ্ছে, রং নষ্ট করতে না চাইলে)। আবার চাইলে “রং দেখো” বাটনে চাপ দেবে — তখনই লুকানো রং সবার সামনে খুলে যাবে, তখন থেকে ওই রঙই সবচেয়ে বড়; আর রং দেখার পরেও সে রঙের তাসও ফেলতে পারে, আবার অন্য যেকোনো তাসও। কাউকে ফোর্স করে রং খোলানো বা রং চালানো হবে না। টেক্কা সবচেয়ে বড়, তারপর সাহেব, বিবি, গোলাম।</p>' +
         '<p><strong>১০-এর ডাক:</strong> ১০ ডাকলে পার্টনার বসে থাকে, ডাকদার একা খেলে দুই প্রতিপক্ষের বিরুদ্ধে। ১০টা পিঠ তুলতে পারলে ১৩ পয়েন্ট।</p>' +
         '<p><strong>পয়েন্ট:</strong> ডাক পূরণ হলে ডাকদারের দল পায় যত পিঠ তুলেছে তত পয়েন্ট। প্রতিপক্ষ ৫টা বা তার বেশি পিঠ তুললে পায় ঠিক ৫ পয়েন্ট (৭টা তুললেও ৫-ই), আর ৫টার কম তুললে −৫। ডাক ভাঙলে ডাকের সমান পয়েন্ট কাটা যায়।</p>' +
         '<p><strong>জয়:</strong> যে দল আগে ৫২ পয়েন্ট তুলবে, তারাই ম্যাচ জিতবে।</p>' +
@@ -284,6 +287,8 @@
       noBidsYet: 'এখনো কেউ ডাকেনি',
       chooseTrump: '🤫 কোন তাসটা লুকিয়ে রং করবে? ওই তাসে চাপ দাও',
       yourTurnDrag: 'তোমার চাল — কার্ডটা টেনে টেবিলে নিয়ে ছাড়ো 👆',
+      cantFollow: 'চালের রং নেই — যেকোনো কার্ড ফেলো, অথবা',
+      seeTrump: '👀 রং দেখো',
       trickOf: 'পিঠ {n} / {total}',
       mustFollow: 'চালের রঙের কার্ড ফেলতে হবে',
       notYourTurn: 'এখন তোমার চাল নয় — একটু অপেক্ষা করো',
@@ -363,6 +368,7 @@
       err_not_playing: 'এখন খেলার সময় নয়',
       err_not_play_turn: 'এখন তোমার চালের পালা নয়',
       err_card_not_legal: 'এই তাসটা এখন ফেলা যাবে না',
+      err_cannot_see_trump: 'নিজের চালে চালের রং না থাকলেই শুধু রং দেখা যাবে',
       err_host_only: 'শুধু হোস্ট পরের হাত শুরু করতে পারবে',
       ytLoadFail: 'YouTube লোড করা যায়নি — ইন্টারনেট সংযোগটা দেখে আবার চেষ্টা করো।',
       nowPlaying: '🎵 গান বাজছে ব্যাকগ্রাউন্ডে — প্যানেল বন্ধ করলেও বাজতে থাকবে।',

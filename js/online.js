@@ -485,6 +485,12 @@
       } else if (action.kind === 'play') {
         if (state.turn !== seat) { var e3 = new Error('Not your turn'); e3.code = 'not_play_turn'; throw e3; }
         events = E.playCard(state, seat, action.cardId);
+      } else if (action.kind === 'seeTrump') {
+        /* Only the player whose turn it is, and only when they cannot
+           follow suit — the engine enforces both. The reveal event is
+           broadcast so every screen shows the big trump card. */
+        if (state.turn !== seat) { var e5 = new Error('Not your turn'); e5.code = 'not_play_turn'; throw e5; }
+        events = E.seeTrump(state, seat);
       } else if (action.kind === 'nextHand' || action.kind === 'playAgain') {
         if (seat !== net.mySeat) { var e4 = new Error('Host only'); e4.code = 'host_only'; throw e4; }
         if (action.kind === 'nextHand') E.nextHand(state); else E.resetMatch(state);

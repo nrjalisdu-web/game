@@ -350,9 +350,20 @@
       return;
     }
     if (snap.phase === 'playing') {
-      bar.innerHTML = snap.turn === viewer
-        ? '<span>' + t('yourTurnDrag') + '</span>'
-        : '<span>' + t('trickOf', { n: bn(snap.tricksPlayed + 1), total: bn(13) }) + '</span>';
+      if (snap.turn === viewer && snap.yourCanSeeTrump && !opts.hideHand) {
+        /* Cannot follow suit: the trump does NOT open by itself.
+           Discard any card and it stays hidden — or tap this small
+           button to see the trump, then play trump or anything else. */
+        bar.innerHTML = '<span class="cant-follow">' + t('cantFollow') + '</span>' +
+          '<button class="see-trump-btn" id="seeTrumpBtn">' + t('seeTrump') + '</button>';
+        $('seeTrumpBtn').addEventListener('click', function () {
+          act({ kind: 'seeTrump' });
+        });
+      } else {
+        bar.innerHTML = snap.turn === viewer
+          ? '<span>' + t('yourTurnDrag') + '</span>'
+          : '<span>' + t('trickOf', { n: bn(snap.tricksPlayed + 1), total: bn(13) }) + '</span>';
+      }
       return;
     }
     bar.innerHTML = '';
@@ -634,19 +645,39 @@
       var seat = state.turn;
       if (seat == null) return;
       if (state.players[seat].type !== 'bot') { cfg.onHumanTurn && cfg.onHumanTurn(seat); return; }
-      timer = setTimeout(function () {
-        try {
-          var events = [];
-          var diff = cfg.difficultyForSeat ? cfg.difficultyForSeat(seat) : 'medium';
-          if (state.phase === 'bidding') E.applyBid(state, seat, AI.bid(state, seat, diff));
-          else if (state.phase === 'trump') E.chooseTrump(state, seat, AI.trumpCard(state, seat, diff));
-          else if (state.phase === 'playing') {
-            events = E.playCard(state, seat, AI.play(state, seat, diff));
-          }
-          cfg.onUpdate(events);
-        } catch (err) { console.error(err); }
-        poke();
-      }, cfg.botDelay || botThinkDelay(state.phase));
+      timer = setTimeout(function () { botAct(state, seat); },
+        cfg.botDelay || botThinkDelay(state.phase));
+    }
+    function botAct(state, seat) {
+      if (stopped || cfg.getState() !== state || state.turn !== seat) return;
+      try {
+        var diff = cfg.difficultyForSeat ? cfg.difficultyForSeat(seat) : 'medium';
+        if (state.phase === 'playing' && AI.wantsSeeTrump(state, seat, diff)) {
+          /* The bot chooses to see the trump, like a human would.
+             Reveal first (everyone sees the big trump card), pause so
+             the animation can play, then the bot plays its card —
+             trump or anything else, never forced. */
+          var revealEvents = E.seeTrump(state, seat);
+          cfg.onUpdate(revealEvents);
+          timer = setTimeout(function () {
+            if (stopped || cfg.getState() !== state || state.turn !== seat) return;
+            try {
+              var ev = E.playCard(state, seat, AI.play(state, seat, diff));
+              cfg.onUpdate(ev);
+            } catch (err) { console.error(err); }
+            poke();
+          }, 1700);
+          return;
+        }
+        var events = [];
+        if (state.phase === 'bidding') E.applyBid(state, seat, AI.bid(state, seat, diff));
+        else if (state.phase === 'trump') E.chooseTrump(state, seat, AI.trumpCard(state, seat, diff));
+        else if (state.phase === 'playing') {
+          events = E.playCard(state, seat, AI.play(state, seat, diff));
+        }
+        cfg.onUpdate(events);
+      } catch (err) { console.error(err); }
+      poke();
     }
     return {
       poke: poke,
@@ -721,6 +752,7 @@
       if (action.kind === 'bid') E.applyBid(state, state.turn, action.amount);
       else if (action.kind === 'trump') E.chooseTrump(state, state.bidder, action.cardId);
       else if (action.kind === 'play') events = E.playCard(state, state.turn, action.cardId);
+      else if (action.kind === 'seeTrump') events = E.seeTrump(state, state.turn);
       else if (action.kind === 'nextHand') { E.nextHand(state); local.curtainKey = ''; }
       else if (action.kind === 'playAgain') { E.resetMatch(state); local.curtainKey = ''; }
     } catch (err) { toast(err.code ? t('err_' + err.code) : err.message); return; }

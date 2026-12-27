@@ -1181,3 +1181,29 @@ body.playing .felt {
    two-line rule made each span claim a full row) */
 body.playing .action-bar > span { flex: 0 1 auto; }
 body.playing .action-bar > .bid-row { flex: none; }
+
+/* "See the trump" small option: appears beside the prompt only when the
+   player cannot follow suit; the trump never opens by itself */
+.see-trump-btn {
+  flex: none; border: 2px solid var(--accent); cursor: pointer;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--text); font-weight: 800; font-size: .98rem;
+  border-radius: 999px; padding: 10px 18px; white-space: nowrap;
+  box-shadow: var(--shadow); transition: transform .15s ease, background .15s ease;
+  animation: seeTrumpPulse 1.6s ease-in-out infinite;
+}
+.see-trump-btn:hover { transform: translateY(-2px) scale(1.04); }
+.see-trump-btn:active { transform: scale(.97); }
+@keyframes seeTrumpPulse {
+  0%, 100% { box-shadow: var(--shadow); }
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 30%, transparent), var(--shadow); }
+}
+.cant-follow { font-size: .94rem; font-weight: 600; }
+@media (max-width: 640px) {
+  .see-trump-btn { font-size: .9rem; padding: 9px 14px; }
+  .cant-follow { font-size: .84rem; }
+}
+@media (max-width: 380px) {
+  .see-trump-btn { font-size: .84rem; padding: 8px 11px; }
+  .cant-follow { font-size: .78rem; }
+}
