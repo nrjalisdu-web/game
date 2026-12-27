@@ -1,4 +1,4 @@
-/* সাতের ডাক — room chat store: messages, quoted replies, emoji reactions.
+/* Saater Daak — room chat store: messages, quoted replies, emoji reactions.
    Transport-agnostic (MQTT relay in online.js); pure logic unit-tested. */
 (function (global) {
   'use strict';
@@ -13,8 +13,12 @@
   function sanitizeText(text) {
     return String(text == null ? '' : text).trim().slice(0, 500);
   }
-  function buildMessage(senderId, name, text, replyToMsg, system) {
+  function buildMessage(senderId, name, text, replyToMsg, system, sysKey, sysName) {
     return {
+      /* system messages carry a language key so every player reads
+         them in their own language; text is the English fallback */
+      sysKey: sysKey || null,
+      sysName: sysName ? String(sysName).slice(0, 20) : null,
       id: makeId(senderId),
       senderId: senderId,
       name: String(name || '').slice(0, 20),
@@ -37,6 +41,8 @@
     // store and its UI store must not share one message (a reaction
     // applied to both used to toggle itself back off and disappear).
     msg = Object.assign({}, msg, {
+      sysKey: typeof msg.sysKey === 'string' ? msg.sysKey.slice(0, 40) : null,
+      sysName: msg.sysName ? String(msg.sysName).slice(0, 20) : null,
       text: sanitizeText(msg.text),
       name: String(msg.name || '').slice(0, 20),
       replyTo: msg.replyTo ? Object.assign({}, msg.replyTo) : null

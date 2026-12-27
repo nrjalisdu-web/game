@@ -1,24 +1,24 @@
 <!DOCTYPE html>
-<html lang="bn" data-theme="night">
+<html lang="en" data-theme="night">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>সাতের ডাক — তাস খেলা</title>
-<meta name="description" content="বন্ধুদের সঙ্গে অনলাইনে সাতের ডাক তাস খেলা — লিংক শেয়ার করলেই জয়েন করে খেলা যাবে।">
-<link rel="icon" type="image/svg+xml" href="assets/logo.svg">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
-<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
-<link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png">
+<title>Saater Daak — Card Game</title>
+<meta name="description" content="Play Saater Daak online with friends — share a link and they can join your room.">
+<link rel="icon" type="image/svg+xml" href="assets/logo-en.svg" data-favicon="assets/logo{lang}.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32-en.png" data-favicon="assets/favicon-32{lang}.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon-en.png" data-favicon="assets/apple-touch-icon{lang}.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192-en.png" data-favicon="assets/icon-192{lang}.png">
+<link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512-en.png" data-favicon="assets/icon-512{lang}.png">
 <meta name="theme-color" content="#14532d">
 <meta property="og:type" content="website">
-<meta property="og:title" content="সাতের ডাক — তাস খেলা">
-<meta property="og:description" content="বন্ধুদের সঙ্গে অনলাইনে সাতের ডাক তাস খেলা — লিংক শেয়ার করলেই জয়েন করে খেলা যাবে।">
-<meta property="og:image" content="assets/og-image.png">
+<meta property="og:title" content="Saater Daak — Card Game">
+<meta property="og:description" content="Play Saater Daak online with friends — share a link and they can join your room.">
+<meta property="og:image" content="assets/og-image-en.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="সাতের ডাক — তাস খেলা">
-<meta name="twitter:description" content="বন্ধুদের সঙ্গে অনলাইনে সাতের ডাক তাস খেলা।">
-<meta name="twitter:image" content="assets/og-image.png">
+<meta name="twitter:title" content="Saater Daak — Card Game">
+<meta name="twitter:description" content="Play Saater Daak online with friends.">
+<meta name="twitter:image" content="assets/og-image-en.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <!-- fonts load without blocking first paint (splash must show at once) -->
 <link rel="stylesheet" media="print" onload="this.media='all'"
@@ -45,25 +45,29 @@ html[data-theme="day"] #splash{background:linear-gradient(180deg,#bae6fd 0%,#dcf
 </style>
 <link rel="stylesheet" href="css/style.css">
 <script>
-  // theme before paint (no flash)
+  // theme + language before paint (no flash). Default language: English.
   try {
     var t = localStorage.getItem('sd-theme');
     if (!t) t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'day' : 'night';
     document.documentElement.setAttribute('data-theme', t);
+    var lg = localStorage.getItem('sd-lang');
+    document.documentElement.setAttribute('lang', lg === 'bn' ? 'bn' : 'en');
   } catch (e) {}
 </script>
+<!-- CrazyGames SDK (harmless no-op outside CrazyGames) -->
+<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
 </head>
 <body>
 <!-- splash: stays 3-4 seconds, then main page -->
 <div id="splash" class="splash" aria-hidden="true">
-  <img class="splash-logo" src="assets/icon-512.png" alt="সাতের ডাক লোগো" width="150" height="150">
+  <img class="splash-logo" src="assets/icon-512-en.png" data-logo="assets/icon-512{lang}.png" alt="Saater Daak logo" width="150" height="150">
   <div class="splash-cards">
     <span class="mini-card red" style="--r:-14deg">A♥</span>
     <span class="mini-card" style="--r:-5deg">K♠</span>
     <span class="mini-card red" style="--r:5deg">Q♦</span>
     <span class="mini-card" style="--r:14deg">J♣</span>
   </div>
-  <div class="splash-title">সাতের ডাক</div>
+  <div class="splash-title" data-i18n="gameName">Saater Daak</div>
   <div class="splash-credit">Created by GM Naimur Rahman</div>
 </div>
 <script>
@@ -71,13 +75,14 @@ html[data-theme="day"] #splash{background:linear-gradient(180deg,#bae6fd 0%,#dcf
   setTimeout(function(){var el=document.getElementById('splash');if(el){el.classList.add('splash-hide');setTimeout(function(){el.remove();},350);}},3400);
 </script>
 <header class="topbar">
-  <div class="brand"><img class="brand-logo" src="assets/icon-192.png" alt="" width="34" height="34"> সাতের ডাক</div>
+  <div class="brand"><img class="brand-logo" src="assets/icon-192-en.png" data-logo="assets/icon-192{lang}.png" alt="" width="34" height="34"> <span data-i18n="gameName">Saater Daak</span></div>
   <div class="top-actions">
-    <button id="rulesBtn" class="icon-btn" title="খেলার নিয়ম" aria-label="খেলার নিয়ম">নিয়ম</button>
-    <button id="musicBtn" class="icon-btn" title="ব্যাকগ্রাউন্ডে গান বাজাও" aria-label="গানের অপশন">🎵<span class="btn-label">গান</span></button>
-    <button id="soundBtn" class="icon-btn" title="শব্দ চালু/বন্ধ" aria-label="সাউন্ড অপশন">🔊</button>
-    <button id="themeBtn" class="icon-btn" title="দিন / রাত" aria-label="ডে / নাইট অপশন">🌙</button>
-    <button id="homeBtn" class="icon-btn hidden" title="হোম" aria-label="হোম">হোম</button>
+    <button id="rulesBtn" class="icon-btn" title="How to play" aria-label="How to play" data-i18n="rules" data-i18n-title="rulesTitle" data-i18n-aria="rulesTitle">Rules</button>
+    <button id="musicBtn" class="icon-btn" title="Play background music" aria-label="Music options">🎵<span class="btn-label" data-i18n="music">Music</span></button>
+    <button id="soundBtn" class="icon-btn" title="Turn sound off" aria-label="Sound options">🔊</button>
+    <button id="themeBtn" class="icon-btn" title="Day / night" aria-label="Day / night options" data-i18n-title="themeTitle">🌙</button>
+    <button id="langBtn" class="icon-btn" title="Switch language to Bangla">🌐 BN</button>
+    <button id="homeBtn" class="icon-btn hidden" title="Home" aria-label="Home" data-i18n-title="home" data-i18n-aria="home">🏠</button>
   </div>
 </header>
 
@@ -91,106 +96,106 @@ html[data-theme="day"] #splash{background:linear-gradient(180deg,#bae6fd 0%,#dcf
         <span class="mini-card red" style="--r:5deg">Q♦</span>
         <span class="mini-card" style="--r:14deg">J♣</span>
       </div>
-      <h1>সাতের ডাক</h1>
-      <p class="tagline">৫টা তাস দেখে ডাক দাও, রং লুকিয়ে রাখো,<br>আগে ৫২ পয়েন্ট তুললেই জয়!</p>
+      <h1 data-i18n="gameName">Saater Daak</h1>
+      <p class="tagline" data-i18n-html="tagline">Bid on your first 5 cards, hide the trump,<br>first team to 52 points wins!</p>
     </div>
 
     <div class="panel name-panel">
-      <label class="field">তোমার নাম লেখো <span class="hint-inline">(লগইন লাগবে না)</span>
-        <input id="playerName" type="text" maxlength="20" placeholder="যেমন: নাইমুর" autocomplete="name">
+      <label class="field"><span data-i18n-html="nameLabel">Your name <span class="hint-inline">(no login needed)</span></span>
+        <input id="playerName" type="text" maxlength="20" placeholder="e.g. Alex" data-i18n-placeholder="namePlaceholder" autocomplete="name">
       </label>
-      <button id="quickMatchBtn" class="btn primary huge">🔍 নতুন গেম খুঁজুন</button>
-      <p class="hint center">চাপ দিলেই অনলাইনে খোলা রুমে ঢুকে যাবে; রুম না থাকলে নতুন রুম তৈরি হয়ে যাবে, অন্যরা এসে যোগ দেবে।</p>
+      <button id="quickMatchBtn" class="btn primary huge" data-i18n="quickMatch">🔍 Find a new game</button>
+      <p class="hint center" data-i18n="quickHint">Tap and you will join an open room online; if there is none, a new room is created for others to join.</p>
       <p id="quickStatus" class="status"></p>
       <div class="btn-row" id="quickCancelRow" style="display:none">
-        <button id="quickCancelBtn" class="btn danger">খোঁজা বাতিল করো</button>
+        <button id="quickCancelBtn" class="btn danger" data-i18n="quickCancel">Cancel search</button>
       </div>
     </div>
 
     <div class="mode-grid">
       <button class="mode-card" id="modeOnline">
         <span class="mode-ico">🔗</span>
-        <span class="mode-title">বন্ধুদের রুম (লিংক/কোড)</span>
-        <span class="mode-sub">নিজের রুম বানিয়ে লিংক পাঠাও, বা বন্ধুর কোড দিয়ে ঢোকো</span>
+        <span class="mode-title" data-i18n="modeOnlineTitle">Friends room (link/code)</span>
+        <span class="mode-sub" data-i18n="modeOnlineSub">Create your own room and send the link, or join with a friend's code</span>
       </button>
       <button class="mode-card" id="modeSolo">
         <span class="mode-ico">🤖</span>
-        <span class="mode-title">একা কম্পিউটারের সঙ্গে</span>
-        <span class="mode-sub">সহজ, মাঝারি বা কঠিন — পছন্দমতো লেভেলে খেলো</span>
+        <span class="mode-title" data-i18n="modeSoloTitle">Play solo vs computer</span>
+        <span class="mode-sub" data-i18n="modeSoloSub">Easy, medium or hard — pick your level</span>
       </button>
       <button class="mode-card" id="modePass">
         <span class="mode-ico">📱</span>
-        <span class="mode-title">চার বন্ধু এক ফোনে</span>
-        <span class="mode-sub">পালা বদলে খেলো, পর্দা থাকবে যাতে কেউ অন্যের তাস না দেখে</span>
+        <span class="mode-title" data-i18n="modePassTitle">Four friends, one phone</span>
+        <span class="mode-sub" data-i18n="modePassSub">Take turns; a curtain hides each hand from the others</span>
       </button>
     </div>
 
     <!-- private room panel -->
     <div id="onlinePanel" class="panel hidden">
-      <h2>বন্ধুদের রুম</h2>
+      <h2 data-i18n="friendsRoom">Friends room</h2>
       <div class="btn-row">
-        <button id="createRoomBtn" class="btn primary big">নতুন রুম বানাও</button>
+        <button id="createRoomBtn" class="btn primary big" data-i18n="createRoom">Create a new room</button>
       </div>
-      <div class="divider"><span>অথবা বন্ধুর রুমে ঢোকো</span></div>
-      <label class="field">রুম কোড
-        <input id="roomCodeInput" type="text" maxlength="10" placeholder="যেমন: K7P2QX9M" style="text-transform:uppercase">
+      <div class="divider"><span data-i18n="orJoin">or join a friend's room</span></div>
+      <label class="field"><span data-i18n="roomCode">Room code</span>
+        <input id="roomCodeInput" type="text" maxlength="10" placeholder="e.g. K7P2QX9M" data-i18n-placeholder="roomCodePlaceholder" style="text-transform:uppercase">
       </label>
       <div class="btn-row">
-        <button id="joinRoomBtn" class="btn big">রুমে জয়েন করো</button>
+        <button id="joinRoomBtn" class="btn big" data-i18n="joinRoom">Join room</button>
       </div>
       <p id="onlineStatus" class="status"></p>
     </div>
 
     <!-- solo panel -->
     <div id="soloPanel" class="panel hidden">
-      <h2>একা কম্পিউটারের সঙ্গে</h2>
-      <p class="hint">কম্পিউটার কতটা শক্ত হবে বেছে নাও:</p>
+      <h2 data-i18n="soloTitle">Play solo vs computer</h2>
+      <p class="hint" data-i18n="soloHint">Choose how strong the computer is:</p>
       <div class="diff-row" id="soloDiffRow">
-        <button class="diff-btn" data-diff="easy">😊 সহজ</button>
-        <button class="diff-btn selected" data-diff="medium">🙂 মাঝারি</button>
-        <button class="diff-btn" data-diff="hard">😤 কঠিন</button>
+        <button class="diff-btn" data-diff="easy" data-i18n="easy">😊 Easy</button>
+        <button class="diff-btn selected" data-diff="medium" data-i18n="medium">🙂 Medium</button>
+        <button class="diff-btn" data-diff="hard" data-i18n="hard">😤 Hard</button>
       </div>
-      <div class="btn-row"><button id="startSoloBtn" class="btn primary big">খেলা শুরু করো</button></div>
+      <div class="btn-row"><button id="startSoloBtn" class="btn primary big" data-i18n="startGame">Start game</button></div>
     </div>
 
     <!-- pass & play names -->
     <div id="passPanel" class="panel hidden">
-      <h2>চারজনের নাম লেখো</h2>
-      <p class="hint">মুখোমুখি দুজন এক দল — ১ ও ৩ নম্বর এক দল, ২ ও ৪ নম্বর আরেক দল।</p>
+      <h2 data-i18n="passTitle">Write four names</h2>
+      <p class="hint" data-i18n="passHint">Players opposite each other are a team — 1 &amp; 3 vs 2 &amp; 4.</p>
       <div class="name-grid">
-        <label class="field">খেলোয়াড় ১<input id="passName0" maxlength="20" value="খেলোয়াড় ১"></label>
-        <label class="field">খেলোয়াড় ২<input id="passName1" maxlength="20" value="খেলোয়াড় ২"></label>
-        <label class="field">খেলোয়াড় ৩<input id="passName2" maxlength="20" value="খেলোয়াড় ৩"></label>
-        <label class="field">খেলোয়াড় ৪<input id="passName3" maxlength="20" value="খেলোয়াড় ৪"></label>
+        <label class="field"><span data-i18n="playerN" data-i18n-n="1">Player 1</span><input id="passName0" maxlength="20" value="Player 1" data-i18n-value="playerN" data-i18n-n="1"></label>
+        <label class="field"><span data-i18n="playerN" data-i18n-n="2">Player 2</span><input id="passName1" maxlength="20" value="Player 2" data-i18n-value="playerN" data-i18n-n="2"></label>
+        <label class="field"><span data-i18n="playerN" data-i18n-n="3">Player 3</span><input id="passName2" maxlength="20" value="Player 3" data-i18n-value="playerN" data-i18n-n="3"></label>
+        <label class="field"><span data-i18n="playerN" data-i18n-n="4">Player 4</span><input id="passName3" maxlength="20" value="Player 4" data-i18n-value="playerN" data-i18n-n="4"></label>
       </div>
-      <div class="btn-row"><button id="startPassBtn" class="btn primary big">খেলা শুরু করো</button></div>
+      <div class="btn-row"><button id="startPassBtn" class="btn primary big" data-i18n="startGame">Start game</button></div>
     </div>
 
-    <footer class="credit">This game is created by GM Naimur Rahman</footer>
+    <footer class="credit" data-i18n="credit">This game is created by GM Naimur Rahman</footer>
   </section>
 
   <!-- ===== LOBBY ===== -->
   <section id="lobbyScreen" class="screen hidden">
-    <h2 class="screen-title">রুমে কে কোথায় বসবে?</h2>
-    <p class="hint center">খালি স্লটের ＋ বোতামে বট বসাতে পারবে, বা লিংক পাঠিয়ে বন্ধুকে ওই স্লটেই ডাকতে পারবে। নিজের নামটা টেনে (ড্র্যাগ করে) খালি স্লটে নিলেই সিট বদলে যাবে — শুধু খেলা শুরুর আগে। মুখোমুখি দুজন এক দল।</p>
+    <h2 class="screen-title" data-i18n="lobbyTitle">Who sits where?</h2>
+    <p class="hint center" data-i18n="lobbyHint">Use the ＋ on an empty slot to seat a bot, or send the link so a friend joins that exact slot. Drag your own name onto an empty slot to change seats — only before the game starts. Players opposite each other are a team.</p>
     <div id="lobbyTable" class="lobby-table"></div>
     <div class="panel lobby-panel">
       <div class="room-line">
-        <div>রুম কোড: <strong id="lobbyCode">—</strong></div>
-        <button id="copyLinkBtn" class="btn small primary">🔗 জয়েন লিংক কপি করো</button>
+        <div><span data-i18n="roomCodeLabel">Room code:</span> <strong id="lobbyCode">—</strong></div>
+        <button id="copyLinkBtn" class="btn small primary" data-i18n="copyJoinLink">🔗 Copy join link</button>
       </div>
-      <p class="hint">এই লিংকটা বন্ধুদের পাঠিয়ে দাও। লিংক খুললেই তারা এই রুমে ঢুকে যাবে, কোনো অ্যাকাউন্ট লাগবে না।</p>
+      <p class="hint" data-i18n="lobbyShareHint">Send this link to your friends. Opening it puts them straight into this room — no account needed.</p>
       <p id="lobbyCount" class="status lobby-count"></p>
       <div id="hostControls" class="hidden">
-        <p class="hint bot-fill-note">🤖 বট নিজে নিজে বসবে না। খালি স্লটের ＋ চেপে নিজে বট বসাও, অথবা লিংক শেয়ার করে বন্ধুকে ডাকো। চারটা স্লট ভরলেই খেলা শুরু করা যাবে।</p>
-        <p class="hint">বটের লেভেল:</p>
+        <p class="hint bot-fill-note" data-i18n="botNote">🤖 Bots never sit by themselves. Tap ＋ on an empty slot to seat a bot yourself, or share the link to invite a friend. The game can start once all four slots are full.</p>
+        <p class="hint" data-i18n="botLevel">Bot level:</p>
         <div class="diff-row" id="hostDiffRow">
-          <button class="diff-btn" data-diff="easy">😊 সহজ</button>
-          <button class="diff-btn selected" data-diff="medium">🙂 মাঝারি</button>
-          <button class="diff-btn" data-diff="hard">😤 কঠিন</button>
+          <button class="diff-btn" data-diff="easy" data-i18n="easy">😊 Easy</button>
+          <button class="diff-btn selected" data-diff="medium" data-i18n="medium">🙂 Medium</button>
+          <button class="diff-btn" data-diff="hard" data-i18n="hard">😤 Hard</button>
         </div>
         <div class="btn-row">
-          <button id="startOnlineBtn" class="btn primary big">খেলা শুরু করো</button>
+          <button id="startOnlineBtn" class="btn primary big" data-i18n="startGame">Start game</button>
         </div>
       </div>
       <p id="lobbyStatus" class="status"></p>
@@ -215,21 +220,21 @@ html[data-theme="day"] #splash{background:linear-gradient(180deg,#bae6fd 0%,#dcf
 </main>
 
 <!-- chat -->
-<button id="chatFab" class="chat-fab hidden" title="চ্যাট">💬<span id="chatBadge" class="chat-badge hidden">0</span></button>
-<div id="chatBackdrop" class="chat-backdrop hidden" title="খেলায় ফিরুন"></div>
-<aside id="chatPanel" class="chat-panel hidden" aria-label="চ্যাট">
+<button id="chatFab" class="chat-fab hidden" title="Chat">💬<span id="chatBadge" class="chat-badge hidden">0</span></button>
+<div id="chatBackdrop" class="chat-backdrop hidden" title="Back to game" data-i18n-title="backToGame"></div>
+<aside id="chatPanel" class="chat-panel hidden" aria-label="Chat">
   <div class="chat-head">
-    <button id="chatBackBtn" class="chat-back-btn" type="button">⬅️ খেলায় ফিরুন</button>
-    <strong>💬 রুমের চ্যাট</strong>
-    <button id="chatCloseBtn" class="icon-btn chat-close-btn" type="button" title="বন্ধ করুন" aria-label="চ্যাট বন্ধ করুন">✕</button>
+    <button id="chatBackBtn" class="chat-back-btn" type="button" data-i18n="backToGame">⬅️ Back to game</button>
+    <strong data-i18n="chatTitle">💬 Room chat</strong>
+    <button id="chatCloseBtn" class="icon-btn chat-close-btn" type="button" title="Close chat" aria-label="Close chat" data-i18n-title="closeChat" data-i18n-aria="closeChat">✕</button>
   </div>
   <div id="chatMessages" class="chat-messages"></div>
   <div id="chatReplyBar" class="chat-reply-bar hidden"></div>
   <div id="emojiPicker" class="emoji-picker hidden"></div>
   <div class="chat-input-row">
-    <button id="emojiBtn" class="icon-btn" title="ইমোজি">😀</button>
-    <input id="chatInput" type="text" maxlength="500" placeholder="মেসেজ লেখো…">
-    <button id="chatSendBtn" class="btn primary small">পাঠাও</button>
+    <button id="emojiBtn" class="icon-btn" title="Emoji" data-i18n-title="emojiTitle">😀</button>
+    <input id="chatInput" type="text" maxlength="500" placeholder="Write a message…" data-i18n-placeholder="chatPlaceholder">
+    <button id="chatSendBtn" class="btn primary small" data-i18n="send">Send</button>
   </div>
 </aside>
 
@@ -237,9 +242,9 @@ html[data-theme="day"] #splash{background:linear-gradient(180deg,#bae6fd 0%,#dcf
 <div id="curtain" class="overlay hidden">
   <div class="overlay-card">
     <div class="curtain-ico">🙈</div>
-    <h2 id="curtainTitle">ফোনটা দাও</h2>
+    <h2 id="curtainTitle">Give the phone</h2>
     <p id="curtainText"></p>
-    <button id="curtainBtn" class="btn primary big">আমি তৈরি, তাস দেখাও</button>
+    <button id="curtainBtn" class="btn primary big" data-i18n="curtainBtn">I'm ready, show my cards</button>
   </div>
 </div>
 
@@ -255,54 +260,47 @@ html[data-theme="day"] #splash{background:linear-gradient(180deg,#bae6fd 0%,#dcf
 <!-- rules / about -->
 <div id="rulesOverlay" class="overlay hidden">
   <div class="overlay-card wide">
-    <h2>খেলার নিয়ম</h2>
-    <div class="rules-text">
-      <p><strong>খেলোয়াড়:</strong> চারজন, মুখোমুখি দুজন করে এক দল। জোকার বাদে ৫২টা তাস।</p>
-      <p><strong>ডাক:</strong> প্রথমে সবাইকে ৫টা করে তাস দেওয়া হয়। ওই পাঁচটা দেখেই ডাক — ৭, ৮, ৯ বা ১০। যার হাতে একই রঙের তাস বেশি, তার ডাক জোরালো। ডাক শুরু হয় যে বেঁটেছে তার পরের জন থেকে, আর যে বেঁটেছে সে ডাকে সবার শেষে। কেউ ডাক না দিলে যে বেঁটেছে তাকেই শেষে ডাকতে হবে।</p>
-      <p><strong>রং:</strong> যে ডাক জিতবে, সে নিজের পাঁচটা তাস থেকে একটা তাস গোপনে লুকিয়ে রাখবে — ওই রঙটাই রং (সবচেয়ে শক্তিশালী)। তারপর আরও ৪+৪ করে তাস দেওয়া হয়, সবার হাতে মোট ১৩টা।</p>
-      <p><strong>খেলা:</strong> প্রথম চাল দেয় ডাকদারের পরের জন। চালের রঙের তাস থাকলে সেটাই ফেলতে হবে। কারো কাছে চালের রঙ না থাকলে লুকানো রং খুলে যাবে, তখন থেকে ওই রঙই সবচেয়ে বড়। যার কাছে চালের রং নেই, সে নিজের মনের মতো যেকোনো তাস ফেলতে পারবে — রঙের তাসও ফেলতে পারে, আবার অন্য যেকোনো তাসও; রঙের তাস ফেলতেই হবে এমন কোনো বাধ্যবাধকতা নেই। টেক্কা সবচেয়ে বড়, তারপর সাহেব, বিবি, গোলাম।</p>
-      <p><strong>১০-এর ডাক:</strong> ১০ ডাকলে পার্টনার বসে থাকে, ডাকদার একা খেলে দুই প্রতিপক্ষের বিরুদ্ধে। ১০টা পিঠ তুলতে পারলে ১৩ পয়েন্ট।</p>
-      <p><strong>পয়েন্ট:</strong> ডাক পূরণ হলে ডাকদারের দল পায় যত পিঠ তুলেছে তত পয়েন্ট। প্রতিপক্ষ ৫টা বা তার বেশি পিঠ তুললে পায় ঠিক ৫ পয়েন্ট (৭টা তুললেও ৫-ই), আর ৫টার কম তুললে −৫। ডাক ভাঙলে ডাকের সমান পয়েন্ট কাটা যায়।</p>
-      <p><strong>জয়:</strong> যে দল আগে ৫২ পয়েন্ট তুলবে, তারাই ম্যাচ জিতবে।</p>
-      <p class="credit-line">This game is created by GM Naimur Rahman</p>
-    </div>
-    <div class="btn-row"><button id="closeRulesBtn" class="btn primary">বুঝেছি</button></div>
+    <h2 data-i18n="rulesHeading">How to play</h2>
+    <div class="rules-text" data-i18n-html="rulesHtml"></div>
+    <div class="btn-row"><button id="closeRulesBtn" class="btn primary" data-i18n="gotIt">Got it</button></div>
   </div>
 </div>
 
-<div id="slotMenu" class="slot-menu hidden" role="dialog" aria-label="খালি স্লটের অপশন">
+<div id="slotMenu" class="slot-menu hidden" role="dialog" aria-label="Empty slot options">
   <div class="slot-menu-card">
-    <strong id="slotMenuTitle">খালি স্লট</strong>
-    <button id="slotShareBtn" class="btn primary big">🔗 বন্ধুকে লিংক শেয়ার করুন</button>
-    <button id="slotBotBtn" class="btn big">🤖 বট দিয়ে খেলুন</button>
-    <button id="slotCancelBtn" class="btn">বাতিল</button>
+    <strong id="slotMenuTitle">Empty slot</strong>
+    <button id="slotShareBtn" class="btn primary big" data-i18n="shareFriend">🔗 Share link with a friend</button>
+    <button id="slotBotBtn" class="btn big" data-i18n="playWithBot">🤖 Play with a bot</button>
+    <button id="slotCancelBtn" class="btn" data-i18n="cancel">Cancel</button>
   </div>
 </div>
 <!-- background music (YouTube link) -->
-<div id="musicPanel" class="music-panel music-closed" role="dialog" aria-label="ব্যাকগ্রাউন্ড গান">
+<div id="musicPanel" class="music-panel music-closed" role="dialog" aria-label="Background music">
   <div class="music-head">
-    <strong>🎵 ব্যাকগ্রাউন্ডে গান</strong>
-    <button id="musicCloseBtn" class="icon-btn" title="বন্ধ করো">✕</button>
+    <strong data-i18n="musicHeading">🎵 Background music</strong>
+    <button id="musicCloseBtn" class="icon-btn" title="Close">✕</button>
   </div>
-  <label class="field">YouTube গানের লিংক পেস্ট করো
-    <input id="musicLinkInput" type="url" inputmode="url" placeholder="যেমন: https://youtu.be/…" autocomplete="off">
+  <label class="field"><span data-i18n="musicLinkLabel">Paste a YouTube song link</span>
+    <input id="musicLinkInput" type="url" inputmode="url" placeholder="e.g. https://youtu.be/…" data-i18n-placeholder="musicLinkPlaceholder" autocomplete="off">
   </label>
   <div id="ytPlayerWrap" class="yt-player-wrap hidden"><div id="ytPlayer"></div></div>
   <div class="music-row">
-    <button id="musicToggleBtn" class="btn primary">▶️ প্লে করো</button>
+    <button id="musicToggleBtn" class="btn primary">▶️ Play</button>
   </div>
-  <label class="music-vol">🔉 আওয়াজ
+  <label class="music-vol"><span data-i18n="volume">🔉 Volume</span>
     <input id="musicVolume" type="range" min="0" max="100" step="1" value="28">
     🔊
   </label>
   <p id="musicStatus" class="music-status"></p>
-  <p class="hint music-hint">গানটা আস্তে আস্তে লুপ হয়ে বাজতে থাকবে, প্যানেল বন্ধ করলেও। অনলাইন রুমে থাকলে তুমি গান চালালে রুমের সবার ফোনেই বাজবে; কেউ চাইলে নিজের ফোনে বন্ধ করতে পারবে। খেলার সাউন্ড ইফেক্ট আগের মতোই থাকবে।</p>
+  <p class="hint music-hint" data-i18n="musicHint">The song loops quietly in the background, even with this panel closed. In an online room, when you play a song it plays on everyone's phone; anyone can stop it on their own phone. Game sound effects stay as they are.</p>
 </div>
 
 <div id="trumpReveal" class="trump-reveal hidden" aria-live="polite"></div>
 
 <div id="toast" class="toast hidden"></div>
 
+<script src="js/i18n.js"></script>
+<script src="js/crazygames.js"></script>
 <script src="js/vendor/mqtt.min.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/ai.js"></script>

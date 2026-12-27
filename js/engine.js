@@ -1,8 +1,13 @@
-/* সাতের ডাক — game engine. Pure logic, no DOM. Works in browser and Node. */
+/* Saater Daak — game engine. Pure logic, no DOM. Works in browser and Node. */
 (function (global) {
   'use strict';
   var SUITS = ['S', 'H', 'D', 'C'];
   var SUIT_BN = { S: 'ইস্কাবন', H: 'হরতন', D: 'রুইতন', C: 'চিড়িতন' };
+  var SUIT_EN = { S: 'Spades', H: 'Hearts', D: 'Diamonds', C: 'Clubs' };
+  /* Errors carry a code so the UI can show them in the player's language. */
+  function fail(code, message) {
+    var err = new Error(message); err.code = code; return err;
+  }
   var SUIT_SYMBOL = { S: '♠', H: '♥', D: '♦', C: '♣' };
 
   function nextRandom(state) {
@@ -115,12 +120,12 @@
   }
 
   function applyBid(state, seat, amount) {
-    if (state.phase !== 'bidding') throw new Error('এখন ডাকের সময় নয়');
-    if (state.turn !== seat) throw new Error('এখন তোমার ডাকের পালা নয়');
+    if (state.phase !== 'bidding') throw fail('not_bidding', 'It is not bidding time');
+    if (state.turn !== seat) throw fail('not_bid_turn', 'It is not your turn to bid');
     if (legalBids(state, seat).indexOf(amount) === -1) {
-      throw new Error(dealerForced(state)
-        ? 'কেউ ডাকেনি — যে বেঁটেছে তাকে শেষে ডাকতেই হবে'
-        : 'এই ডাক দেওয়া যাবে না');
+      throw dealerForced(state)
+        ? fail('dealer_forced', 'Nobody bid — the dealer must bid last')
+        : fail('bid_not_allowed', 'That bid is not allowed');
     }
     state.bids.push({ seat: seat, amount: amount });
     if (amount > 0) state.currentBid = { seat: seat, amount: amount };
@@ -139,11 +144,11 @@
 
   function chooseTrump(state, seat, cardId) {
     if (state.phase !== 'trump' || state.bidder !== seat) {
-      throw new Error('রং ঠিক করার পালা নয়');
+      throw fail('not_trump_phase', 'It is not time to choose trump');
     }
     var hand = state.hands[seat];
     var idx = hand.findIndex(function (c) { return c.id === cardId; });
-    if (idx === -1) throw new Error('ওই তাস তোমার হাতে নেই');
+    if (idx === -1) throw fail('card_not_in_hand', 'That card is not in your hand');
     state.hiddenCard = hand.splice(idx, 1)[0];
     state.trumpSuit = state.hiddenCard.suit;
     state.trumpRevealed = false;
@@ -197,7 +202,7 @@
     var follow = hand.filter(function (c) { return c.suit === led; });
     if (follow.length) return follow;
     // No card of the led suit: the player may play ANY card they like —
-    // a trump (including the revealed hidden রং card, now back in hand)
+    // a trump (including the revealed hidden trump card, now back in hand)
     // or any other card. Trump is never forced.
     return hand.slice();
   }
@@ -218,12 +223,12 @@
 
   function playCard(state, seat, cardId) {
     var events = [];
-    if (state.phase !== 'playing') throw new Error('এখন খেলার সময় নয়');
-    if (state.turn !== seat) throw new Error('এখন তোমার চালের পালা নয়');
+    if (state.phase !== 'playing') throw fail('not_playing', 'It is not playing time');
+    if (state.turn !== seat) throw fail('not_play_turn', 'It is not your turn to play');
     ensureTurnReady(state, events);
     var legal = legalCards(state, seat);
     if (!legal.some(function (c) { return c.id === cardId; })) {
-      throw new Error('এই তাসটা এখন ফেলা যাবে না');
+      throw fail('card_not_legal', 'That card cannot be played now');
     }
     var hand = state.hands[seat];
     var idx = hand.findIndex(function (c) { return c.id === cardId; });
@@ -430,7 +435,7 @@
   }
 
   var api = {
-    SUITS: SUITS, SUIT_BN: SUIT_BN, SUIT_SYMBOL: SUIT_SYMBOL,
+    SUITS: SUITS, SUIT_BN: SUIT_BN, SUIT_EN: SUIT_EN, SUIT_SYMBOL: SUIT_SYMBOL,
     createMatch: createMatch, startHand: startHand, nextHand: nextHand,
     resetMatch: resetMatch, legalBids: legalBids, applyBid: applyBid,
     chooseTrump: chooseTrump, legalCards: legalCards, playCard: playCard,

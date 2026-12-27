@@ -1,4 +1,4 @@
-/* সাতের ডাক — AI decision engine: easy / medium / hard.
+/* Saater Daak — AI decision engine: easy / medium / hard.
    Medium = engine's sensible bot. Easy makes mistakes. Hard counts cards,
    evaluates every legal play with a trick lookahead, and plays partner-aware. */
 (function (global) {

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16a34a"/><stop offset=".55" stop-color="#14532d"/><stop offset="1" stop-color="#052e16"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs>
+<rect width="512" height="512" rx="112" fill="url(#g)"/>
+<circle cx="256" cy="238" r="178" fill="none" stroke="url(#gold)" stroke-width="10" opacity=".9"/>
+<g transform="rotate(-18 190 260)"><rect x="118" y="130" width="144" height="204" rx="18" fill="#fff"/><text x="140" y="188" font-family="Arial" font-size="54" font-weight="800" fill="#dc2626">A</text><text x="138" y="248" font-family="Arial" font-size="58" fill="#dc2626">♥</text></g>
+<g transform="rotate(18 322 260)"><rect x="250" y="130" width="144" height="204" rx="18" fill="#fff"/><text x="272" y="188" font-family="Arial" font-size="54" font-weight="800" fill="#111827">K</text><text x="270" y="248" font-family="Arial" font-size="58" fill="#111827">♠</text></g>
+<g><rect x="184" y="112" width="144" height="204" rx="18" fill="#fffdf5" stroke="url(#gold)" stroke-width="6"/><text x="256" y="238" text-anchor="middle" font-family="Arial" font-size="118" font-weight="900" fill="#14532d">7</text><text x="256" y="302" text-anchor="middle" font-family="Arial" font-size="58" fill="#dc2626">♠</text></g>
+<text x="256" y="438" text-anchor="middle" font-family="'Arial',sans-serif" font-size="58" font-weight="800" fill="#fef9c3">Saater Daak</text>
+</svg>

@@ -1,4 +1,4 @@
-/* সাতের ডাক — background music from a pasted YouTube link.
+/* Saater Daak — background music from a pasted YouTube link.
    Uses the YouTube IFrame API. The player lives (small) inside the
    music panel; closing the panel only fades it out (visibility), so
    the song keeps playing in the background while you play. Game sound
@@ -6,6 +6,7 @@
 (function (global) {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
+  var I = window.SDI18n, t = I.t;
 
   /* ---------- link parsing ---------- */
   var ID_RE = /^[A-Za-z0-9_-]{11}$/;
@@ -63,20 +64,26 @@
   }
   function save(key, val) { try { localStorage.setItem(key, val); } catch (e) {} }
 
+  var lastStatus = null; // {key, params, isError}
   function setStatus(msg, isError) {
     var el = $('musicStatus');
     if (!el) return;
     el.textContent = msg || '';
     el.classList.toggle('music-error', !!isError);
   }
+  function setStatusKey(key, params, isError) {
+    lastStatus = { key: key, params: params || null, isError: !!isError };
+    setStatus(t(key, params), isError);
+  }
   function refreshUI() {
     var btn = $('musicToggleBtn');
-    if (btn) btn.textContent = wantPlaying ? '⏸️ গান বন্ধ করো' : '▶️ প্লে করো';
+    if (btn) btn.textContent = t(wantPlaying ? 'pause' : 'play');
     var top = $('musicBtn');
     if (top) {
-      top.innerHTML = (wantPlaying ? '🎶' : '🎵') + '<span class="btn-label">গান</span>';
+      top.innerHTML = (wantPlaying ? '🎶' : '🎵') +
+        '<span class="btn-label">' + t('music') + '</span>';
       top.classList.toggle('music-playing', wantPlaying);
-      top.title = wantPlaying ? 'গান বাজছে — বন্ধ/বদলাতে চাপ দাও' : 'ব্যাকগ্রাউন্ডে গান বাজাও';
+      top.title = t(wantPlaying ? 'musicPlayingTitle' : 'musicPlayTitle');
     }
     var wrap = $('ytPlayerWrap');
     if (wrap) wrap.classList.toggle('hidden', !currentVideoId && !pendingVideoId);
@@ -96,7 +103,7 @@
     tag.src = 'https://www.youtube.com/iframe_api';
     tag.onerror = function () {
       apiLoading = false;
-      setStatus('YouTube লোড করা যায়নি — ইন্টারনেট সংযোগটা দেখে আবার চেষ্টা করো।', true);
+      setStatusKey('ytLoadFail', null, true);
     };
     document.head.appendChild(tag);
   }
@@ -115,7 +122,7 @@
         onReady: function (ev) {
           ev.target.setVolume(volume);
           if (wantPlaying) ev.target.playVideo();
-          setStatus('🎵 গান বাজছে ব্যাকগ্রাউন্ডে — প্যানেল বন্ধ করলেও বাজতে থাকবে।');
+          setStatusKey('nowPlaying');
         },
         onStateChange: function (ev) {
           // loop fallback (playlist loop usually handles it)
@@ -125,14 +132,9 @@
         },
         onError: function (ev) {
           wantPlaying = false; refreshUI();
-          var msgs = {
-            2: 'লিংকটা ঠিক মনে হচ্ছে না — YouTube থেকে গানের লিংকটা আবার কপি করে দাও।',
-            5: 'এই গানটা এই ব্রাউজারে বাজানো যাচ্ছে না, অন্য একটা লিংক দাও।',
-            100: 'ভিডিওটা পাওয়া যায়নি — হয়তো মুছে ফেলা হয়েছে বা প্রাইভেট করা।',
-            101: 'এই ভিডিওর মালিক অন্য সাইটে বাজানো বন্ধ রেখেছে — অন্য গানের লিংক দাও।',
-            150: 'এই ভিডিওর মালিক অন্য সাইটে বাজানো বন্ধ রেখেছে — অন্য গানের লিংক দাও।'
-          };
-          setStatus(msgs[ev.data] || 'গানটা বাজানো যায়নি — অন্য একটা YouTube লিংক দিয়ে দেখো।', true);
+          var msgs = { 2: 'ytErrLink', 5: 'ytErrBrowser', 100: 'ytErrNotFound',
+                       101: 'ytErrEmbed', 150: 'ytErrEmbed' };
+          setStatusKey(msgs[ev.data] || 'ytErrGeneric', null, true);
         }
       }
     });
@@ -150,7 +152,7 @@
     refreshUI();
     if (player && currentVideoId === videoId) {
       try { player.setVolume(volume); player.playVideo(); } catch (e) {}
-      setStatus('🎵 গান বাজছে ব্যাকগ্রাউন্ডে — প্যানেল বন্ধ করলেও বাজতে থাকবে।');
+      setStatusKey('nowPlaying');
       return;
     }
     if (player && currentVideoId !== videoId) {
@@ -158,12 +160,12 @@
       // loop continues via the ENDED handler (seek back + play)
       try { player.loadVideoById(videoId); } catch (e) {}
       try { player.setVolume(volume); } catch (e) {}
-      setStatus('🎵 গান বাজছে ব্যাকগ্রাউন্ডে — প্যানেল বন্ধ করলেও বাজতে থাকবে।');
+      setStatusKey('nowPlaying');
       return;
     }
     pendingVideoId = videoId;
     refreshUI();
-    setStatus('গান লোড হচ্ছে…');
+    setStatusKey('loadingSong');
     if (apiReady) createPlayer(videoId); else loadApi();
   }
 
@@ -176,7 +178,8 @@
     }
     save('sd-music-on', 'off');
     if (player) { try { player.pauseVideo(); } catch (e) {} }
-    setStatus(opts.status || 'গান বন্ধ আছে। আবার চালু করতে ▶️ প্লে চাপ দাও।');
+    if (opts.statusKey) setStatusKey(opts.statusKey);
+    else setStatusKey('songOff');
     refreshUI();
   }
 
@@ -190,17 +193,15 @@
       if (!id) return;
       applyingRemote = true;
       try {
-        remoteBy = String(msg.by || 'বন্ধু').slice(0, 20);
+        remoteBy = String(msg.by || t('friend')).slice(0, 20);
         ownBroadcast = false;
         roomVideoId = id;
         var input = $('musicLinkInput');
         if (input) input.value = 'https://youtu.be/' + id;
         startVideo(id, { remote: true });
-        setStatus('🎵 ' + remoteBy + ' গান চালিয়েছে — সবার ফোনে ব্যাকগ্রাউন্ডে বাজছে। ' +
-          'নিজের ফোনে বন্ধ করতে ⏸️ চাপ দাও।');
+        setStatusKey('remotePlaying', { name: I.localizeName(remoteBy) });
         if (global.SD && global.SD.toast) {
-          global.SD.toast('🎵 ' + remoteBy + ' গান চালিয়েছে — তোমার ফোনেও বাজবে। ' +
-            'না বাজলে পর্দায় একবার ট্যাপ করো।', 4200);
+          global.SD.toast(t('remoteToast', { name: I.localizeName(remoteBy) }), 4200);
         }
         var arm = function () {
           document.removeEventListener('pointerdown', arm, true);
@@ -212,8 +213,7 @@
       applyingRemote = true;
       try {
         remoteBy = null; ownBroadcast = false; roomVideoId = null; localStopped = false;
-        pauseMusic({ remote: true,
-          status: 'রুমের গান বন্ধ করা হয়েছে। নিজে চালাতে চাইলে লিংক দিয়ে ▶️ প্লে চাপ দাও।' });
+        pauseMusic({ remote: true, statusKey: 'roomSongOff' });
       } finally { applyingRemote = false; }
     }
     refreshUI();
@@ -223,13 +223,13 @@
     var input = $('musicLinkInput');
     var link = input ? input.value.trim() : '';
     if (!link) {
-      setStatus('আগে YouTube গানের লিংকটা পেস্ট করো।', true);
+      setStatusKey('pasteLinkFirst', null, true);
       if (input) input.focus();
       return;
     }
     var id = parseYouTubeId(link);
     if (!id) {
-      setStatus('এটা ঠিক YouTube লিংক মনে হচ্ছে না। YouTube-এ গানটা খুলে Share → Copy link করে এখানে পেস্ট করো।', true);
+      setStatusKey('badYtLink', null, true);
       return;
     }
     save('sd-music-link', link);
@@ -277,9 +277,7 @@
         if (roomHook && remoteBy && !ownBroadcast) {
           // room song started by someone else: stop on my device only
           localStopped = true;
-          pauseMusic({ silent: true,
-            status: 'তোমার ফোনে গান বন্ধ করলে — বাকিদের ফোনে বাজতে থাকবে। ' +
-              'আবার শুনতে ▶️ প্লে চাপ দাও।' });
+          pauseMusic({ silent: true, statusKey: 'localStopped' });
         } else pauseMusic();
       } else if (localStopped && roomVideoId &&
                  !(($('musicLinkInput') || {}).value &&
@@ -310,7 +308,7 @@
     try { wasOn = localStorage.getItem('sd-music-on') === 'on'; } catch (e) {}
     var id = link ? parseYouTubeId(link) : null;
     if (id && wasOn) {
-      setStatus('আগের গানটা মনে আছে — পর্দায় একবার ট্যাপ করলেই বাজতে শুরু করবে।');
+      setStatusKey('savedSong');
       var arm = function () {
         document.removeEventListener('pointerdown', arm, true);
         document.removeEventListener('keydown', arm, true);
@@ -327,6 +325,10 @@
 
   global.SDMusic = {
     parseYouTubeId: parseYouTubeId,
+    refreshUI: function () {
+      refreshUI();
+      if (lastStatus) setStatus(t(lastStatus.key, lastStatus.params), lastStatus.isError);
+    },
     isPlaying: function () { return wantPlaying; },
     openPanel: openPanel, closePanel: closePanel,
     // online.js: broadcast my play/stop to the room; apply others' here

@@ -1,4 +1,4 @@
-/* সাতের ডাক — day & night themes, mobile / tablet / laptop */
+/* Saater Daak — day & night themes, mobile / tablet / laptop */
 :root {
   --radius: 16px;
   --card-w: 62px;
@@ -834,7 +834,7 @@ body.playing .score-stats .stat b { font-size: .92rem; }
   body.playing .score-stats .stat b { font-size: .88rem; }
 }
 
-/* ===== রং খোলা: big trump card reveal in the middle of the screen ===== */
+/* ===== trump reveal: big trump card reveal in the middle of the screen ===== */
 .trump-reveal{position:fixed;inset:0;z-index:150;display:flex;align-items:center;
  justify-content:center;pointer-events:none;background:rgba(0,0,0,0)}
 .trump-reveal.show{animation:trumpRevealBg 2.45s ease both}
@@ -985,3 +985,92 @@ body.playing .table-wrap { overflow: visible; }
   .mini-fan { display: none; }
   .turn-banner { bottom: 46px; }
 }
+
+/* ===== bidding bar: prompt + bid buttons ALWAYS fully visible =====
+   The action bar used to be 58px with overflow:hidden, so on mobile
+   the prompt wrapped to one line and the 7/8/9/10 buttons fell to a
+   second line that was clipped away. Now the bar reserves room for
+   both lines, sits above the table/hand, and never clips. */
+body.playing .action-bar {
+  height: 88px; min-height: 88px; flex: none;
+  overflow: visible; position: relative; z-index: 45;
+  flex-direction: column; flex-wrap: nowrap; gap: 4px;
+  justify-content: center; align-content: center; padding: 2px 4px;
+}
+.bid-prompt { font-size: .98rem; line-height: 1.25; text-align: center; }
+.bid-row {
+  display: flex; flex-wrap: nowrap; gap: 10px;
+  align-items: center; justify-content: center;
+}
+body.playing .bid-btn {
+  width: 54px; height: 54px; flex: none; font-size: 1.4rem;
+  position: relative; z-index: 46;
+}
+body.playing .bid-btn.pass {
+  width: auto; min-width: 76px; padding: 0 18px; font-size: 1.05rem;
+}
+@media (max-height: 700px) {
+  body.playing .action-bar { height: 78px; min-height: 78px; }
+  body.playing .bid-btn { width: 47px; height: 47px; font-size: 1.25rem; }
+  body.playing .bid-btn.pass { min-width: 66px; padding: 0 13px; font-size: .98rem; }
+  .bid-prompt { font-size: .88rem; }
+}
+@media (max-width: 380px) {
+  .bid-row { gap: 7px; }
+  body.playing .bid-btn { width: 48px; height: 48px; }
+  body.playing .bid-btn.pass { min-width: 62px; padding: 0 11px; }
+}
+
+/* ===== top bar with language button: fits small phones / iframes ===== */
+@media (max-width: 640px) {
+  .btn-label { display: none; } /* music keeps its icon only */
+  .brand { font-size: .98rem; }
+  .brand-logo { width: 28px; height: 28px; }
+  .top-actions { gap: 5px; }
+  .top-actions .icon-btn { min-width: 38px; padding: 6px 8px; font-size: .9rem; }
+}
+@media (max-width: 400px) {
+  .brand { font-size: .9rem; gap: 5px; }
+  .topbar { padding: 6px 6px; gap: 5px; }
+  .top-actions { gap: 4px; }
+  .top-actions .icon-btn { min-width: 34px; height: 38px; padding: 5px 6px; font-size: .85rem; }
+}
+
+/* ===== played cards always ABOVE opponents' face-down decks =====
+   The seats (with the mini-fan deck rows) used to sit at z-index 3
+   while the centre area was z-index 2, so a played card slid UNDER
+   the top player's deck row and was half hidden. The centre (played
+   cards) now layers above every seat/deck; only the waiting-table
+   panel keeps seats on top so its (+) buttons stay tappable. */
+.center-area { z-index: 6; }
+.seat { z-index: 3; }
+.mini-fan { position: relative; z-index: 1; }
+.played-card { z-index: 10; }
+.played-card.winner { z-index: 11; }
+.hidden-trump { z-index: 9; }
+.turn-banner { z-index: 12; }
+.felt:has(.wait-center) .seat { z-index: 7; }
+.wait-center { pointer-events: none; }
+.wait-center button, .wait-center .diff-row { pointer-events: auto; }
+
+/* ===== bidding bar, phone sizes (verified fix): label on its own
+   line, fixed two-row height in every phase so the table size stays
+   stable, whole bar above the felt, Pass pill keeps its width. ===== */
+@media (max-width: 680px) {
+  body.playing .action-bar {
+    height: 106px; min-height: 106px;
+    padding: 4px 2px 6px; gap: 6px 8px;
+    align-content: center; overflow: visible;
+  }
+  body.playing .action-bar > span {
+    flex: 1 1 100%; line-height: 1.25; font-size: .98rem;
+  }
+  body.playing .bid-btn { width: 50px; height: 50px; flex: none; }
+  body.playing .bid-btn.pass { width: auto; padding: 0 22px; }
+}
+@media (max-width: 680px) and (max-height: 700px) {
+  body.playing .action-bar { height: 96px; min-height: 96px; }
+  body.playing .action-bar > span { font-size: .9rem; }
+  body.playing .bid-btn { width: 44px; height: 44px; }
+}
+body.playing .bid-btn.pass { width: auto; }

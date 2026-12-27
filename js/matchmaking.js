@@ -1,4 +1,4 @@
-/* সাতের ডাক — MQTT-over-WSS relay transport + quick-match discovery.
+/* Saater Daak — MQTT-over-WSS relay transport + quick-match discovery.
    No direct peer-to-peer connection is ever made: every message travels
    browser -> public MQTT broker -> browser, so mobile networks / CGNAT
    cannot block joining a room (the old PeerJS/WebRTC transport failed

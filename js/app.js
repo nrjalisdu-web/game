@@ -1,15 +1,13 @@
-/* সাতের ডাক — UI rendering, local modes (vs computer / pass-and-play),
+/* Saater Daak — UI rendering, local modes (vs computer / pass-and-play),
    theme, sound, chat sidebar UI. Online networking lives in online.js. */
 (function () {
   'use strict';
   var E = window.SaaterDaak, AI = window.SaaterDaakAI,
       Fx = window.SaaterDaakFx, Chat = window.SaaterDaakChat;
   var $ = function (id) { return document.getElementById(id); };
-  var BN_DIGITS = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
-  function bn(n) {
-    return String(n).replace(/[0-9]/g, function (d) { return BN_DIGITS[+d]; })
-      .replace('-', '−');
-  }
+  var I = window.SDI18n, t = I.t;
+  function bn(n) { return I.num(n); } // digits follow the language
+  function dispName(name) { return I.localizeName(name); }
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -53,7 +51,7 @@
   applyTheme(document.documentElement.getAttribute('data-theme') || 'night');
   function refreshSoundBtn() {
     $('soundBtn').textContent = Fx.isSoundOn() ? '🔊' : '🔇';
-    $('soundBtn').title = Fx.isSoundOn() ? 'শব্দ বন্ধ করো' : 'শব্দ চালু করো';
+    $('soundBtn').title = Fx.isSoundOn() ? t('soundOnTitle') : t('soundOffTitle');
   }
   document.addEventListener('click', function (ev) {
     var btn = ev.target.closest && ev.target.closest('button');
@@ -68,7 +66,9 @@
   refreshSoundBtn();
   $('rulesBtn').addEventListener('click', function () { $('rulesOverlay').classList.remove('hidden'); });
   $('closeRulesBtn').addEventListener('click', function () { $('rulesOverlay').classList.add('hidden'); });
+  $('langBtn').addEventListener('click', function () { I.toggle(); });
   $('homeBtn').addEventListener('click', function () {
+    if (window.SDCrazy) window.SDCrazy.gameplayStop();
     if (window.SDOnline) window.SDOnline.leaveRoom(true);
     stopLocal();
     setChatVisible(false);
@@ -83,8 +83,9 @@
   });
   function myName() {
     var n = nameInput.value.trim();
+    if (n) { var loc = dispName(n); if (loc !== n) { n = loc; nameInput.value = n; } }
     if (!n) {
-      n = 'খেলোয়াড় ' + Math.floor(100 + Math.random() * 900);
+      n = t('autoName', { n: Math.floor(100 + Math.random() * 900) });
       nameInput.value = n;
       try { localStorage.setItem('sd-name', n); } catch (e) {}
     }
@@ -145,7 +146,7 @@
 
   function teamNames(snap, team) {
     return snap.players.filter(function (p) { return E.teamOf(p.seat) === team; })
-      .map(function (p) { return p.name; }).join(' + ');
+      .map(function (p) { return dispName(p.name); }).join(' + ');
   }
 
   var prevSnapKey = null;
@@ -174,15 +175,20 @@
   }
   function render(snap, opts) {
     opts = opts || {};
+    if (window.SDCrazy) {
+      if (snap.phase === 'matchEnd') window.SDCrazy.gameplayStop();
+      else window.SDCrazy.gameplayStart();
+    }
     var viewer = snap.viewerSeat == null ? 0 : snap.viewerSeat;
     soundForSnap(snap, viewer, opts);
     /* scoreboard: compact team badges (blue / red) with tricks, bid and
        points — no long names here, so nothing is cut off on mobile.
        Names live at the seats, with a matching team-colour dot. */
     var trumpLabel = snap.trumpRevealed
-      ? 'রং: <span class="trump-suit' + (isRed(snap.trumpSuit) ? ' red' : '') + '">' +
-        E.SUIT_SYMBOL[snap.trumpSuit] + '</span> ' + E.SUIT_BN[snap.trumpSuit]
-      : (snap.hiddenTrump ? 'রং লুকানো 🤫' : 'রং ঠিক হয়নি');
+      ? t('trumpIs', { suit: '<span class="trump-suit' +
+          (isRed(snap.trumpSuit) ? ' red' : '') + '">' +
+          E.SUIT_SYMBOL[snap.trumpSuit] + '</span> ' + I.suitName(snap.trumpSuit) })
+      : (snap.hiddenTrump ? t('trumpHidden') : t('trumpNotSet'));
     $('scoreboard').innerHTML =
       [0, 1].map(function (team) {
         var bidAmt = null;
@@ -194,14 +200,15 @@
           '<span class="team-badge ' + (team === 0 ? 'blue' : 'red') + '">' +
           (team === 0 ? '♠' : '♥') + '</span>' +
           '<span class="score-stats">' +
-          '<span class="stat">পিঠ <b>' + bn(snap.teamTricks[team]) + '</b></span>' +
-          '<span class="stat bid-stat">ডাক <b>' +
+          '<span class="stat">' + t('tricks') + ' <b>' + bn(snap.teamTricks[team]) + '</b></span>' +
+          '<span class="stat bid-stat">' + t('bid') + ' <b>' +
           (bidAmt != null ? bn(bidAmt) : '—') + '</b></span>' +
-          '<span class="stat">পয়েন্ট <b>' + bn(snap.scores[team]) + '</b></span>' +
+          '<span class="stat">' + t('points') + ' <b>' + bn(snap.scores[team]) + '</b></span>' +
           '</span></div>';
       }).join('') +
-      '<div class="score-chip info"><span class="hand-label">হাত ' +
-      bn(snap.handNumber) + '</span><span class="trump-badge">' + trumpLabel +
+      '<div class="score-chip info"><span class="hand-label">' +
+      t('hand', { n: bn(snap.handNumber) }) +
+      '</span><span class="trump-badge">' + trumpLabel +
       '</span></div>';
 
     /* seats */
@@ -211,14 +218,14 @@
       var pos = relPos(p.seat, viewer);
       var el = $('seat' + pos.charAt(0).toUpperCase() + pos.slice(1));
       var badges = '';
-      if (snap.dealer === p.seat) badges += '<span class="badge dealer">বাঁটছে</span>';
-      if (snap.bidder === p.seat && snap.bid) badges += '<span class="badge bidder">ডাক ' + bn(snap.bid) + '</span>';
-      if (p.seat === sittingOut) badges += '<span class="badge sitting">বসে আছে</span>';
-      if (p.connected === false) badges += '<span class="badge off">সংযোগ নেই</span>';
+      if (snap.dealer === p.seat) badges += '<span class="badge dealer">' + t('dealerBadge') + '</span>';
+      if (snap.bidder === p.seat && snap.bid) badges += '<span class="badge bidder">' + t('bidBadge', { n: bn(snap.bid) }) + '</span>';
+      if (p.seat === sittingOut) badges += '<span class="badge sitting">' + t('sittingOut') + '</span>';
+      if (p.connected === false) badges += '<span class="badge off">' + t('offline') + '</span>';
       var bidNote = '';
       var myBid = snap.bids.filter(function (b) { return b.seat === p.seat; })[0];
       if (snap.phase === 'bidding' && myBid) {
-        bidNote = myBid.amount ? 'ডাক দিয়েছে ' + bn(myBid.amount) : 'পাস';
+        bidNote = myBid.amount ? t('bidMade', { n: bn(myBid.amount) }) : t('pass');
       }
       var fan = '';
       if (pos !== 'bottom' && snap.phase !== 'bidding') {
@@ -236,13 +243,13 @@
       if (opts.isHost && p.connected === false && p.type === 'human' &&
           snap.phase !== 'matchEnd') {
         replace = '<div><button class="btn small replace-btn" data-replace="' + p.seat +
-          '">🤖 বট বসাও</button></div>';
+          '">' + t('seatBot') + '</button></div>';
       }
       el.innerHTML =
         '<span class="name-plate' + (snap.turn === p.seat ? ' turn' : '') + '">' +
         '<span class="team-dot ' + (E.teamOf(p.seat) === 0 ? 'blue' : 'red') + '"></span>' +
-        esc(p.name) + badges +
-        '<span class="sub">পিঠ ' + bn(snap.tricksBySeat[p.seat]) +
+        esc(dispName(p.name)) + badges +
+        '<span class="sub">' + t('tricksN', { n: bn(snap.tricksBySeat[p.seat]) }) +
         (bidNote ? ' · ' + bidNote : '') + '</span></span>' + fan + replace;
     });
     document.querySelectorAll('[data-replace]').forEach(function (btn) {
@@ -255,7 +262,7 @@
     var center = '';
     if ((snap.phase === 'playing' || snap.phase === 'trickEnd') &&
         !snap.trumpRevealed && snap.hiddenTrump) {
-      center += '<div class="hidden-trump" title="লুকানো রং">?</div>';
+      center += '<div class="hidden-trump" title="' + t('hiddenTrumpTitle') + '">?</div>';
     }
     var trickPlays = snap.phase === 'trickEnd' && snap.lastTrick
       ? snap.lastTrick.plays : snap.currentTrick;
@@ -296,14 +303,14 @@
 
   function turnBanner(snap, viewer) {
     if (snap.phase === 'trickEnd' && snap.lastTrick) {
-      return 'পিঠ পেল ' + esc(snap.players[snap.lastTrick.winner].name) + ' 🎉';
+      return t('trickWon', { name: esc(dispName(snap.players[snap.lastTrick.winner].name)) });
     }
     if (snap.turn == null) return '';
     if (snap.turn === viewer) return '';
-    var name = esc(snap.players[snap.turn].name);
-    if (snap.phase === 'bidding') return name + ' ডাক ভাবছে…';
-    if (snap.phase === 'trump') return name + ' রং লুকাচ্ছে…';
-    if (snap.phase === 'playing') return name + '-এর চাল…';
+    var name = esc(dispName(snap.players[snap.turn].name));
+    if (snap.phase === 'bidding') return t('thinkingBid', { name: name });
+    if (snap.phase === 'trump') return t('hidingTrump', { name: name });
+    if (snap.phase === 'playing') return t('turnOf', { name: name });
     return '';
   }
 
@@ -312,14 +319,14 @@
     if (snap.phase === 'bidding') {
       if (snap.turn === viewer && snap.yourLegalBids.length) {
         var forced = snap.dealerForced;
-        bar.innerHTML = '<span>' + (forced
-          ? 'কেউ ডাকেনি — তোমাকেই ডাকতে হবে! কত ডাকবে?'
-          : 'তোমার ৫টা তাস দেখে ডাক দাও:') + '</span>' +
+        bar.innerHTML = '<span class="bid-prompt">' +
+          t(forced ? 'forcedBid' : 'bidPrompt') + '</span>' +
+          '<span class="bid-row">' +
           snap.yourLegalBids.map(function (b) {
             return b === 0
-              ? '<button class="bid-btn pass" data-bid="0">পাস</button>'
+              ? '<button class="bid-btn pass" data-bid="0">' + t('pass') + '</button>'
               : '<button class="bid-btn" data-bid="' + b + '">' + bn(b) + '</button>';
-          }).join('');
+          }).join('') + '</span>';
         bar.querySelectorAll('[data-bid]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             Fx.sounds.bid();
@@ -327,24 +334,25 @@
           });
         });
       } else {
-        bar.innerHTML = '<span>ডাক চলছে… ' +
+        bar.innerHTML = '<span>' + t('biddingNow') +
           (snap.currentBid
-            ? 'সর্বোচ্চ ডাক ' + bn(snap.currentBid.amount) + ' — ' +
-              esc(snap.players[snap.currentBid.seat].name)
-            : 'এখনো কেউ ডাকেনি') + '</span>';
+            ? t('highestBid', { n: bn(snap.currentBid.amount),
+                name: esc(dispName(snap.players[snap.currentBid.seat].name)) })
+            : t('noBidsYet')) + '</span>';
       }
       return;
     }
     if (snap.phase === 'trump') {
       bar.innerHTML = snap.bidder === viewer
-        ? '<span>🤫 কোন তাসটা লুকিয়ে রং করবে? ওই তাসে চাপ দাও</span>'
-        : '<span>' + esc(snap.players[snap.bidder].name) + ' রং লুকাচ্ছে…</span>';
+        ? '<span>' + t('chooseTrump') + '</span>'
+        : '<span>' + t('hidingTrump',
+            { name: esc(dispName(snap.players[snap.bidder].name)) }) + '</span>';
       return;
     }
     if (snap.phase === 'playing') {
       bar.innerHTML = snap.turn === viewer
-        ? '<span>তোমার চাল — কার্ডটা টেনে টেবিলে নিয়ে ছাড়ো 👆</span>'
-        : '<span>পিঠ ' + bn(snap.tricksPlayed + 1) + ' / ' + bn(13) + '</span>';
+        ? '<span>' + t('yourTurnDrag') + '</span>'
+        : '<span>' + t('trickOf', { n: bn(snap.tricksPlayed + 1), total: bn(13) }) + '</span>';
       return;
     }
     bar.innerHTML = '';
@@ -373,7 +381,7 @@
       if (selectingTrump) cls += ' selectable';
       else if (myTurn) cls += legal[card.id] ? ' legal' : ' illegal';
       return '<button class="' + cls + '"' + dealStyle + ' data-card="' + card.id +
-        '" aria-label="' + E.SUIT_BN[card.suit] + ' ' + rankLabel(card.rank) + '">' +
+        '" aria-label="' + I.suitName(card.suit) + ' ' + rankLabel(card.rank) + '">' +
         cardFace(card) + '</button>';
     }
     var twoRows = window.innerWidth < 680 && hand.length > 7;
@@ -409,9 +417,7 @@
       void btn.offsetWidth;
       btn.classList.add('shake');
       setTimeout(function () { btn.classList.remove('shake'); }, 460);
-      toast(ctx.myTurn
-        ? 'চালের রঙের কার্ড ফেলতে হবে'
-        : 'এখন তোমার চাল নয় — একটু অপেক্ষা করো');
+      toast(t(ctx.myTurn ? 'mustFollow' : 'notYourTurn'));
     }
     function play() {
       Fx.sounds.card();
@@ -519,28 +525,28 @@
     var r = snap.handResult;
     var title, body = '';
     if (snap.phase === 'matchEnd') {
-      title = '🏆 ম্যাচ জিতল ' + teamNames(snap, snap.matchWinner) + '!';
-      body = '<p>শেষ স্কোর — ' + esc(teamNames(snap, 0)) + ': <strong>' + bn(snap.scores[0]) +
+      title = t('matchWon', { team: teamNames(snap, snap.matchWinner) });
+      body = '<p>' + t('finalScore') + esc(teamNames(snap, 0)) + ': <strong>' + bn(snap.scores[0]) +
         '</strong> · ' + esc(teamNames(snap, 1)) + ': <strong>' + bn(snap.scores[1]) + '</strong></p>';
       if (opts.viewerTeam === snap.matchWinner) { Fx.confetti(); Fx.sounds.win(); }
       else if (opts.viewerTeam != null) Fx.sounds.lose();
     } else {
-      title = r.made ? '✅ ডাক পূরণ হয়েছে!' : '❌ ডাক ভেঙে গেছে!';
+      title = t(r.made ? 'bidMadeTitle' : 'bidFailedTitle');
       if (opts.viewerTeam != null && r) {
         if (r.delta[opts.viewerTeam] > 0) Fx.sounds.win(); else Fx.sounds.lose();
       }
     }
     if (r) {
-      var bidderName = snap.players[r.bidder].name;
+      var bidderName = dispName(snap.players[r.bidder].name);
       body += '<table class="result-table">' +
-        '<tr><td>' + esc(bidderName) + ' ডেকেছিল</td><td>' + bn(r.bid) + '</td></tr>' +
-        '<tr><td>ডাকদারের দল তুলেছে</td><td>' + bn(r.bidTricks) + ' পিঠ</td></tr>' +
-        '<tr><td>প্রতিপক্ষ তুলেছে</td><td>' + bn(r.defTricks) + ' পিঠ</td></tr>' +
+        '<tr><td>' + t('bidBy', { name: esc(bidderName) }) + '</td><td>' + bn(r.bid) + '</td></tr>' +
+        '<tr><td>' + t('bidderTeamTook') + '</td><td>' + t('tricksCount', { n: bn(r.bidTricks) }) + '</td></tr>' +
+        '<tr><td>' + t('defendersTook') + '</td><td>' + t('tricksCount', { n: bn(r.defTricks) }) + '</td></tr>' +
         [0, 1].map(function (team) {
           var d = r.delta[team];
           return '<tr><td>' + esc(teamNames(snap, team)) + '</td><td class="' +
             (d >= 0 ? 'pos' : 'neg') + '">' + (d > 0 ? '+' : '') + bn(d) +
-            ' → মোট ' + bn(snap.scores[team]) + '</td></tr>';
+            ' → ' + t('total', { n: bn(snap.scores[team]) }) + '</td></tr>';
         }).join('') + '</table>';
     }
     $('resultTitle').textContent = title;
@@ -548,22 +554,21 @@
     var btns = $('resultButtons');
     if (opts.canAdvance) {
       btns.innerHTML = snap.phase === 'matchEnd'
-        ? '<button class="btn primary big" id="againBtn">আবার খেলো</button>' +
-          '<button class="btn big" id="resultHomeBtn">হোম</button>'
-        : '<button class="btn primary big" id="nextHandBtn">পরের হাত ▶</button>';
+        ? '<button class="btn primary big" id="againBtn">' + t('playAgain') + '</button>' +
+          '<button class="btn big" id="resultHomeBtn">' + t('home') + '</button>'
+        : '<button class="btn primary big" id="nextHandBtn">' + t('nextHand') + '</button>';
       var nb = $('nextHandBtn'), ab = $('againBtn'), hb = $('resultHomeBtn');
       if (nb) nb.addEventListener('click', function () { hideResult(); act({ kind: 'nextHand' }); });
       if (ab) ab.addEventListener('click', function () { hideResult(); act({ kind: 'playAgain' }); });
       if (hb) hb.addEventListener('click', function () { $('homeBtn').click(); });
     } else {
       btns.innerHTML = '<p class="hint">' +
-        (snap.phase === 'matchEnd' ? 'রুমের হোস্ট আবার খেলা শুরু করলে এখানে আসবে।'
-                                   : 'হোস্ট পরের হাত শুরু করলেই খেলা চলবে…') + '</p>';
+        t(snap.phase === 'matchEnd' ? 'hostRestartWait' : 'hostNextWait') + '</p>';
     }
     $('resultOverlay').classList.remove('hidden');
   }
 
-  /* রং খোলার মুহূর্ত: the hidden trump card grows big in the middle of
+  /* Trump reveal moment: the hidden trump card grows big in the middle of
      the screen, slowly, so everyone clearly sees which suit opened,
      then it fades away and play continues. Fires from the shared
      'reveal' event, so online every player's screen shows it. */
@@ -573,8 +578,9 @@
     if (!box) return;
     var card = ev.card || { suit: ev.suit, rank: 14 };
     box.innerHTML = '<div class="trump-reveal-inner">' + cardFace(card) +
-      '<div class="trump-reveal-caption">🤫 রং খুলে গেল! রং হলো ' +
-      E.SUIT_SYMBOL[ev.suit] + ' ' + E.SUIT_BN[ev.suit] + '</div></div>';
+      '<div class="trump-reveal-caption">' +
+      t('trumpRevealed', { suit: E.SUIT_SYMBOL[ev.suit] + ' ' + I.suitName(ev.suit) }) +
+      '</div></div>';
     box.classList.remove('hidden');
     box.classList.remove('show');
     void box.offsetWidth; // restart the animation
@@ -689,9 +695,9 @@
         local.viewerSeat = state.turn;
         var snap0 = E.snapshot(state, local.viewerSeat);
         render(snap0, { hideHand: true, canAdvance: true, viewerTeam: E.teamOf(local.viewerSeat) });
-        $('curtainTitle').textContent = 'ফোনটা দাও ' + state.players[state.turn].name + '-কে';
-        $('curtainText').textContent = 'অন্যরা চোখ সরাও 🙈 — ' +
-          state.players[state.turn].name + ' তৈরি হলে বোতামে চাপ দাও।';
+        var turnName = dispName(state.players[state.turn].name);
+        $('curtainTitle').textContent = t('givePhone', { name: turnName });
+        $('curtainText').textContent = t('curtainText', { name: turnName });
         $('curtain').classList.remove('hidden');
         handleEvents(events, snap0);
         return;
@@ -717,17 +723,17 @@
       else if (action.kind === 'play') events = E.playCard(state, state.turn, action.cardId);
       else if (action.kind === 'nextHand') { E.nextHand(state); local.curtainKey = ''; }
       else if (action.kind === 'playAgain') { E.resetMatch(state); local.curtainKey = ''; }
-    } catch (err) { toast(err.message); return; }
+    } catch (err) { toast(err.code ? t('err_' + err.code) : err.message); return; }
     renderLocal(events);
     local.driver.poke();
   }
   $('startSoloBtn').addEventListener('click', function () {
-    var botNames = ['রফিক', 'সুমন', 'তানিয়া'];
+    var botNames = I.botNames().slice(0, 3);
     startLocal('solo', [myName()].concat(botNames), soloDifficulty);
   });
   $('startPassBtn').addEventListener('click', function () {
     var names = [0, 1, 2, 3].map(function (i) {
-      return $('passName' + i).value.trim() || ('খেলোয়াড় ' + bn(i + 1));
+      return $('passName' + i).value.trim() || t('playerN', { n: bn(i + 1) });
     });
     startLocal('pass', names, 'medium');
   });
@@ -762,16 +768,16 @@
     $('chatPanel').classList.remove('hidden');
     $('chatBackdrop').classList.remove('hidden');
     scrollChat();
-    // ফোনের ব্যাক বাটন চাপলে পেজ থেকে বের না হয়ে চ্যাটটাই বন্ধ হবে।
-    // একটাই history entry রাখা হয় ও পুনঃব্যবহার হয়, যাতে বারবার
-    // খোলা-বন্ধে back-এর হিসাব গুলিয়ে না যায়।
+    // Phone back button closes the chat instead of leaving the page.
+    // One history entry is kept and reused so repeated open/close
+    // never confuses the back count.
     if (!chatHistoryPushed) {
       try {
         history.pushState({ sdChat: true }, '');
         chatHistoryPushed = true;
       } catch (e) { chatHistoryPushed = false; }
     }
-    // মোবাইলে নিজে থেকে কিবোর্ড উঠলে পর্দা ঢেকে যায়, তাই শুধু ডেস্কটপে ফোকাস
+    // Auto-keyboard would cover the screen on mobile: focus on desktop only
     if (window.matchMedia && window.matchMedia('(pointer:fine)').matches) {
       setTimeout(function () { $('chatInput').focus(); }, 250);
     }
@@ -786,8 +792,8 @@
     }
   }
   function closeChat() {
-    // সঙ্গে সঙ্গে বন্ধ; history entry-টা থেকে যায়, পরের বার খুললে
-    // সেটাই আবার কাজে লাগে (ফোনের ব্যাক চাপলে তখন সেটা সরে যায়)।
+    // Close at once; the history entry stays and is reused next open
+    // (a phone back press then removes it).
     hideChatPanel();
   }
   window.addEventListener('popstate', function () {
@@ -803,7 +809,7 @@
   $('chatBackdrop').addEventListener('click', closeChat);
   function refreshBadge() {
     var b = $('chatBadge');
-    b.textContent = unread > 99 ? '৯৯+' : bn(unread);
+    b.textContent = unread > 99 ? bn(99) + '+' : bn(unread);
     b.classList.toggle('hidden', unread === 0);
     $('chatFab').classList.toggle('has-unread', unread > 0 && !chatOpen);
   }
@@ -821,7 +827,11 @@
   function renderChat() {
     var box = $('chatMessages');
     box.innerHTML = chatStore.messages.map(function (msg) {
-      if (msg.system) return '<div class="chat-system">' + esc(msg.text) + '</div>';
+      if (msg.system) {
+        var sysText = msg.sysKey
+          ? t(msg.sysKey, { name: dispName(msg.sysName || '') }) : msg.text;
+        return '<div class="chat-system">' + esc(sysText) + '</div>';
+      }
       var me = msg.senderId === myChatId;
       var quote = msg.replyTo
         ? '<div class="chat-quote"><strong>' + esc(msg.replyTo.name) + ':</strong> ' +
@@ -833,11 +843,11 @@
           esc(r.emoji) + ' ' + bn(r.count) + '</button>';
       }).join('');
       return '<div class="chat-msg' + (me ? ' me' : '') + '" data-msg="' + esc(msg.id) + '">' +
-        '<div class="who">' + esc(msg.name) + '</div>' +
+        '<div class="who">' + esc(dispName(msg.name)) + '</div>' +
         '<div class="chat-bubble">' + quote + esc(msg.text) + '</div>' +
         '<div class="chat-meta"><span class="time">' + timeLabel(msg.ts) + '</span>' + chips +
-        '<button class="chat-act" data-reply="' + esc(msg.id) + '">↩ উত্তর</button>' +
-        '<button class="chat-act" data-reactpick="' + esc(msg.id) + '">😀 রিঅ্যাক্ট</button></div>' +
+        '<button class="chat-act" data-reply="' + esc(msg.id) + '">' + t('reply') + '</button>' +
+        '<button class="chat-act" data-reactpick="' + esc(msg.id) + '">' + t('react') + '</button></div>' +
         '<div class="react-slot"></div></div>';
     }).join('');
     box.querySelectorAll('[data-reply]').forEach(function (btn) {
@@ -926,6 +936,16 @@
   function chatSetReactions(msgId, reactions) {
     if (Chat.setReactions(chatStore, msgId, reactions)) renderChat();
   }
+
+  /* language switch: repaint everything dynamic in the new language */
+  I.onChange(function () {
+    refreshSoundBtn();
+    lastResultKey = '';
+    renderChat();
+    if (window.SDMusic && window.SDMusic.refreshUI) window.SDMusic.refreshUI();
+    if (local && currentScreen === 'game') renderLocal([]);
+    else if (window.SDOnline) window.SDOnline.rerender();
+  });
 
   var lastWindowWidth = window.innerWidth;
   window.addEventListener('resize', function () {

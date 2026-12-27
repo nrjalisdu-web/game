@@ -1,4 +1,4 @@
-/* সাতের ডাক — canvas particle effects + Web Audio sounds. */
+/* Saater Daak — canvas particle effects + Web Audio sounds. */
 (function (global) {
   'use strict';
   var canvas, ctx, particles = [], rafId = null;

@@ -1,99 +1,91 @@
-# সাতের ডাক — তাস খেলা
+# Saater Daak — Card Game
 
-বন্ধুদের সঙ্গে অনলাইনে খেলার মতো সাতের ডাক গেম। কোনো লগইন নেই, কোনো অ্যাকাউন্ট নেই —
-শুধু নাম লিখলেই খেলা শুরু।
+Saater Daak is a four-player partnership card game you can play online
+with friends. No login, no account — just write your name and play.
+The game is in English by default; tap **🌐 BN** in the top bar to
+switch the whole game to Bangla, and back again any time.
 
 **This game is created by GM Naimur Rahman**
 
-## Vercel-এ আপলোড করা (খুব সহজ)
+## How to play
 
-1. এই জিপ ফাইলটা আনজিপ করো। ভেতরে `index.html` ফাইলটা সরাসরি থাকবে।
-2. [vercel.com](https://vercel.com)-এ গিয়ে লগইন করো।
-3. **Add New → Project**-এ যাও।
-4. আনজিপ করা ফোল্ডারটা টেনে (drag করে) ওখানে ছেড়ে দাও।
-   অথবা ফোল্ডারটা GitHub-এ তুলে Vercel থেকে Import করো।
-5. কোনো সেটিং বদলাতে হবে না — **Deploy** চাপ দিলেই হয়ে যাবে।
-6. Vercel একটা লিংক দেবে (যেমন `saater-daak.vercel.app`) — ওই লিংকটাই বন্ধুদের পাঠাও।
+Four players; the two sitting opposite each other are a team. Everyone
+first gets 5 cards and bids 7, 8, 9 or 10 tricks on those five alone.
+The winning bidder secretly hides one card — that suit becomes trump.
+Then 4 + 4 more cards are dealt (13 each) and the player after the
+bidder leads. You must follow the led suit if you can; when someone
+cannot, the hidden trump is revealed. Bidding 10 means playing solo
+while your partner sits out — make it and you score 13. First team to
+52 points wins the match. Full rules are inside the game (Rules button).
 
-কোনো বিল্ড, সার্ভার বা ডাটাবেস লাগবে না। সবকিছু এই ফোল্ডারের ভেতরেই আছে।
+Modes:
 
-> অনলাইন খেলায় কোনো সরাসরি ফোন-টু-ফোন (P2P) সংযোগ লাগে না — সব মেসেজ
-> পাবলিক MQTT রিলে সার্ভার ঘুরে যায় (তিনটি রিলে একসঙ্গে ব্যবহার হয়, একটা
-> বন্ধ থাকলেও বাকিগুলো দিয়ে চলবে)। তাই মোবাইল নেটওয়ার্ক/CGNAT-এও রুমে
-> জয়েন করা যায়। প্রত্যেক খেলোয়াড়ের তাস শুধু তার নিজের কাছেই পাঠানো হয়।
+- **Find a new game** — quick match into an open online room.
+- **Friends room (link/code)** — create a room, share the invite link
+  (a friend opening it sits in the exact slot you picked) or join with
+  a room code. Empty slots have a + menu: seat a bot manually or share
+  the link. Drag your name to change seats before the game starts.
+- **Play solo vs computer** — easy / medium / hard bots
+  (Rafiq, Sumon, Tania).
+- **Four friends, one phone** — pass-and-play with a privacy curtain.
 
-## কীভাবে খেলবে
+In online rooms there is a chat (replies, reactions, emoji) and
+background music: paste a YouTube link and the song plays quietly on
+everyone's phone; anyone can stop it on their own phone.
 
-### 🔍 নতুন গেম খুঁজুন (সবচেয়ে সহজ)
-নাম লিখে **“নতুন গেম খুঁজুন”** বোতামে চাপ দাও। অনলাইনে খোলা রুম থাকলে নিজে নিজে
-সেখানে ঢুকে যাবে; রুম না থাকলে তোমার জন্য নতুন রুম তৈরি হবে আর অন্যরা এসে যোগ দেবে।
-চারটা স্লট ভরে গেলেই খেলা নিজে নিজে শুরু হবে। বট নিজে নিজে বসবে না —
-খালি স্লটের ＋ চেপে নিজে বট বসাতে হবে, অথবা লিংক শেয়ার করে বন্ধু ডাকতে হবে।
+Online play needs no direct phone-to-phone (P2P) connection — messages
+travel through public MQTT relay servers (three at once, so one being
+down does not stop the game), which works on mobile networks/CGNAT.
+Each player's hand is only ever sent to that player.
 
-### 🔗 বন্ধুদের রুম (লিংক/কোড)
-- **নতুন রুম বানাও** চাপ দিলে একটা রুম কোড পাবে।
-- **“জয়েন লিংক কপি করো”** চাপ দিয়ে লিংকটা বন্ধুদের পাঠিয়ে দাও (Messenger/WhatsApp-এ)।
-- বন্ধুরা লিংক খুলে নাম লিখে জয়েন করবে, নিজের পছন্দের স্লটে বসবে।
-  খেলা শুরুর আগে নিজের নামটা টেনে (ড্র্যাগ করে) খালি স্লটে নিলেই সিট বদলে যাবে।
-  মুখোমুখি দুজন এক দল।
-- লবিতে খালি স্লটের **＋** বোতামে চাপ দিলে দুটো অপশন আসবে:
-  **বন্ধুকে লিংক শেয়ার করুন** — ওই লিংকে ঢুকলে বন্ধু সরাসরি ওই স্লটেই বসবে
-  (স্লটে বট বসানো থাকলে বন্ধু এলে বট সরে যাবে);
-  আর **বট দিয়ে খেলুন** — ওই স্লটে নামসহ বট বসে যাবে (✕ চাপ দিয়ে সরানোও যাবে)।
-- বট কখনোই নিজে নিজে বসবে না। চারটা স্লটই ভরতে হবে (মানুষ বা নিজে বসানো বট);
-  স্লট খালি থাকলে খেলা শুরু হবে না, কোন স্লট খালি তা জানিয়ে দেবে।
-  বটের লেভেল সহজ/মাঝারি/কঠিন বেছে নেওয়া যাবে।
-- ওপরে সব পেজেই চারটা অপশন থাকে: **নিয়ম**, **🎵 গান** (YouTube লিংক পেস্ট করে
-  প্লে চাপ দিলে ব্যাকগ্রাউন্ডে আস্তে লুপ হয়ে বাজবে), **🔊 সাউন্ড**, **🌙 ডে/নাইট**।
-- কার্ড ফেলা, ডাক, রং খোলা, পিঠ জেতা — সবকিছুতেই সাউন্ড ইফেক্ট আছে।
-  ওপরে 🔊 বাটনে চাপ দিয়ে শব্দ চালু/বন্ধ করা যাবে।
+## Uploading to CrazyGames
 
-> ⚠️ যে রুম তৈরি করবে, খেলা চলার সময় তার ব্রাউজারের ট্যাবটা খোলা রাখতে হবে।
-> হোস্ট ট্যাব বন্ধ করে দিলে রুম শেষ হয়ে যাবে।
+1. Use `saater-daak-crazygames.zip` — `index.html` is at the root of
+   the zip and every path is relative, so the game runs directly
+   inside the CrazyGames iframe with no build step.
+2. Go to the CrazyGames developer portal and create a new game
+   (HTML5). Upload the zip file as the game files.
+3. The CrazyGames SDK v3 is already integrated
+   (`https://sdk.crazygames.com/crazygames-sdk-v3.js`): the game
+   initialises the SDK and sends gameplay start/stop events. Outside
+   CrazyGames the SDK calls are harmless no-ops, so the same build
+   also works on any normal website.
+4. Cover images: use `assets/og-image-en.png` (1200x630) as the cover,
+   and `assets/icon-512-en.png` as the square icon/thumbnail. Bangla
+   versions (`assets/og-image.png`, `assets/icon-512.png`) are included
+   too.
+5. Suggested listing text:
+   - **Title:** Saater Daak
+   - **Description:** A four-player partnership card game. Bid on your
+     first 5 cards, hide the trump, and outsmart the other team —
+     first to 52 points wins. Play online with friends by link, solo
+     against the computer, or four friends on one phone.
+   - **Controls:** Mouse / touch — drag a card onto the table to play
+     it (or double-tap). Tap the bid buttons to bid.
+6. Submit for review. The game adapts to any iframe size (mobile and
+   desktop) with no scrollbars.
 
-### 🤖 একা কম্পিউটারের সঙ্গে
-সহজ / মাঝারি / কঠিন — পছন্দের লেভেল বেছে খেলো।
+## Uploading to Vercel (your own site)
 
-### 📱 চার বন্ধু এক ফোনে
-একই ফোন পালা বদলে খেলো। প্রত্যেকের পালায় পর্দা আসবে, যাতে কেউ অন্যের তাস না দেখে।
+1. Unzip `saater-daak-vercel.zip` (`index.html` is at the root).
+2. On vercel.com: **Add New -> Project**, then drag the unzipped
+   folder in (or import it from GitHub).
+3. Framework preset **Other**, build command left blank — just Deploy.
+4. Vercel gives you a link (e.g. `saterdak.vercel.app`) to share.
 
-## খেলার ভেতরে
+No build, server or database is needed — everything is in this folder.
 
-- **কার্ড ফেলতে কার্ডটা উপরে সোয়াইপ করো** (টেনে উপরে ছাড়ো) — কার্ড উড়ে টেবিলে যাবে।
-  ডাবল-ট্যাপ করলেও কার্ড ফেলা যাবে। চালের রঙের কার্ড থাকলে অন্য রঙ ফেলা যাবে না।
-- **💬 চ্যাট:** খেলার পর্দার পাশে ছোট্ট চ্যাট বোতাম সবসময় থাকে। মেসেজ এলে
-  বোতামে অপঠিত সংখ্যা (১, ২, ৩…) ওঠে। চাপ দিলে পপ-আপে সবার মেসেজ দেখা
-  যাবে — উত্তর (reply), ইমোজি রিঅ্যাকশন, ইমোজি ও লিখে মেসেজ পাঠানো সবই আছে।
-- **🎵 ব্যাকগ্রাউন্ড গান:** উপরের 🎵 বোতামে চাপ দিয়ে YouTube গানের লিংক পেস্ট
-  করলেই গানটা আস্তে আস্তে লুপ হয়ে ব্যাকগ্রাউন্ডে বাজতে থাকবে (প্যানেল বন্ধ
-  করলেও)। অনলাইন রুমে একজন গান চালালে রুমের সবার ফোনেই বাজবে; কেউ চাইলে
-  নিজের ফোনে বন্ধ করতে পারবে, বাকিদের বাজতে থাকবে। আওয়াজ কম-বেশি করা যাবে, লিংকটা মনে থাকবে — পরের বার পর্দায়
-  একবার ট্যাপ করলেই আবার বাজতে শুরু করবে। খেলার সাউন্ড ইফেক্ট (🔊) আলাদা,
-  আগের মতোই থাকবে।
-- **☀️/🌙 দিন-রাত:** উপরের বোতামে দিনের আর রাতের থিম বদলানো যায়।
-- মোবাইল, ট্যাবলেট, ল্যাপটপ — সব স্ক্রিনেই স্ক্রল ছাড়া পুরো খেলা দেখা যাবে।
+## Files
 
-## নিয়ম (সংক্ষেপে)
-
-- ৫২টা তাস, চারজন, মুখোমুখি দুজন এক দল। প্রথমে ৫টা করে তাস, ওই দেখেই ডাক (৭–১০)।
-- কেউ ডাক না দিলে যে বেঁটেছে তাকেই শেষে ডাকতে হবে।
-- ডাকদার একটা তাস গোপনে লুকিয়ে রং ঠিক করে; তারপর ৪+৪ করে মোট ১৩টা তাস।
-- কারো কাছে চালের রং না থাকলে লুকানো রং খুলে যায়। তখন সে নিজের মনের মতো
-  যেকোনো তাস ফেলতে পারবে — রঙের তাসও, আবার অন্য যেকোনো তাসও; রঙের তাস
-  ফেলতেই হবে এমন বাধ্যবাধকতা নেই।
-- ১০ ডাকলে পার্টনার বসে থাকে, ডাকদার একা খেলে; সফল হলে ১৩ পয়েন্ট।
-- ডাক পূরণ হলে তোলা পিঠের সমান পয়েন্ট; প্রতিপক্ষ ৫+ পিঠ তুললে ঠিক ৫ পয়েন্ট
-  (বেশি তুললেও ৫-ই), ৫-এর কম তুললে −৫। ডাক ভাঙলে ডাকের সমান মাইনাস।
-- আগে ৫২ পয়েন্ট তুললেই ম্যাচ জয়।
-
-## ফাইলগুলো
-
-- `index.html` — মূল পেজ
-- `css/style.css` — দিন/রাত থিম ও সব স্ক্রিনের ডিজাইন
-- `js/engine.js` — খেলার নিয়মের ইঞ্জিন
-- `js/ai.js` — কম্পিউটার খেলোয়াড় (সহজ/মাঝারি/কঠিন)
-- `js/online.js` — অনলাইন রুম (MQTT রিলে, হোস্ট-অথরিটেটিভ)
-- `js/matchmaking.js` — “নতুন গেম খুঁজুন” অটো-রুম খোঁজা
-- `js/chat.js`, `js/effects.js`, `js/app.js` — চ্যাট, ইফেক্ট/শব্দ, মূল UI
-- `js/music.js` — YouTube লিংক থেকে ব্যাকগ্রাউন্ড গান (IFrame API)
-- `js/vendor/` — MQTT লাইব্রেরি (প্যাকেজের ভেতরেই আছে, CDN লাগবে না)
+- `index.html` — the page (English by default)
+- `css/style.css` — all styling, day/night themes, animations
+- `js/i18n.js` — English/Bangla language system (all text, both languages)
+- `js/crazygames.js` — CrazyGames SDK wrapper (safe no-op elsewhere)
+- `js/engine.js` — game rules engine (pure logic, unit-tested)
+- `js/ai.js` — bot decisions (easy/medium/hard)
+- `js/online.js` — online rooms over MQTT relay, lobby, invite links
+- `js/matchmaking.js` — MQTT transport + quick-match discovery
+- `js/chat.js` — room chat store (replies, reactions)
+- `js/music.js` — background music from a YouTube link, synced to the room
+- `js/effects.js` — particles and sound effects
+- `assets/` — logo, favicons and cover images (English `-en` + Bangla)
