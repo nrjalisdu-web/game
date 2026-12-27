@@ -22,6 +22,27 @@
              to: function (clientId) { return base + 'to/' + clientId; } };
   }
   var CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  /* Background rules: switching to Messenger must never kill a room.
+     A silent human seat is quietly played by a bot after AUTOBOT_MS
+     (same name, nothing shown); when they return the bot stops and
+     they continue from the same hand. Joiners wait for an away host
+     for JOIN_WAIT_MS instead of being told the room is dismissed. */
+  var AUTOBOT_MS = 45000;
+  var LOBBY_SEAT_KEEP_MS = 600000;
+  var JOIN_WAIT_MS = 600000;
+  var hiddenSince = null;
+  function hostHiddenLong() {
+    return hiddenSince != null && Date.now() - hiddenSince > AUTOBOT_MS;
+  }
+  function storageGet(store, key) {
+    try { return window[store].getItem(key); } catch (e) { return null; }
+  }
+  function storageSet(store, key, val) {
+    try {
+      if (val == null) window[store].removeItem(key);
+      else window[store].setItem(key, val);
+    } catch (e) {}
+  }
   /* bot names follow the language: Rafiq/Sumon/Tania/Mita <-> Bangla */
 
   var net = null;
@@ -102,6 +123,7 @@
   function cleanup() {
     if (!net) return;
     var old = net;
+    if (old.role === 'host') storageSet('sessionStorage', 'sd-host-room', null);
     if (old.driver) old.driver.stop();
     if (old.announcer) old.announcer.stop();
     if (old.countdownTimer) clearInterval(old.countdownTimer);
@@ -129,18 +151,53 @@
     cleanup();
     if (goHome) SD.showScreen('home');
   }
+  /* Reload / tab-kill is NOT leaving: the room must survive it. The
+     host marks presence "away" and saves the room so a reload restores
+     it with the same code; guests keep their seat (a bot quietly plays
+     it after 45s) and reclaim it when they reopen the link. Only the
+     explicit leave/home action (cleanup) dismisses a room. */
   window.addEventListener('beforeunload', function () {
     if (!net || !net.bus) return;
     try {
       if (net.role === 'host') {
-        net.bus.publish(net.topics.all, envelope(net, { t: 'hostbye' }));
-        net.bus.publish(net.topics.presence, '', { retain: true });
-        if (net.announcer) net.announcer.stop();
-      } else {
-        net.bus.publish(net.topics.up, envelope(net, { t: 'bye' }));
+        saveHostRoom();
+        publishPresence(true);
       }
     } catch (e) {}
   });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { hiddenSince = Date.now(); return; }
+    onForeground();
+  });
+  window.addEventListener('focus', onForeground);
+  window.addEventListener('online', onForeground);
+  window.addEventListener('pageshow', onForeground);
+  function onForeground() {
+    var wasHiddenLong = hostHiddenLong();
+    hiddenSince = null;
+    if (!net || !net.bus) return;
+    if (net.bus.kick) net.bus.kick();
+    if (net.role === 'host') {
+      // guests' pings may have been lost while we were away: grace
+      // period so nobody is auto-botted just because the host was out
+      var floor = Date.now() - 10000;
+      net.seats.forEach(function (s) {
+        if (s.kind === 'human' && !s.host && s.lastSeen < floor) s.lastSeen = floor;
+      });
+      publishPresence();
+      if (net.started && net.engine) broadcastState([]);
+      else broadcastLobby();
+      if (net.driver) net.driver.poke();
+      if (net.announcer) net.announcer.update();
+    } else {
+      sendUp({ t: 'ping' });
+      if (!net.welcomed) {
+        sendUp({ t: 'hello', name: SD.myName(),
+                 seat: net.preferredSeat == null ? null : net.preferredSeat });
+      }
+    }
+    void wasHiddenLong;
+  }
 
   /* ---------- room music sync ----------
      Whoever plays a YouTube song, it plays on everyone's phone.
@@ -181,12 +238,29 @@
   }
 
   /* ================= HOST ================= */
-  function publishPresence() {
+  function publishPresence(away) {
     if (!net || net.role !== 'host' || !net.bus) return;
     net.bus.publish(net.topics.presence, JSON.stringify({
       hostId: net.myId, name: net.seats[net.mySeat].name,
-      started: !!net.started, ts: Date.now()
+      started: !!net.started, away: !!away, ts: Date.now()
     }), { retain: true });
+  }
+  /* Persist the host room (engine included — it is plain JSON) so a
+     reload / tab-kill restores the same room, code and game. */
+  var lastSaveAt = 0;
+  function saveHostRoom() {
+    if (!net || net.role !== 'host') return;
+    var now = Date.now();
+    if (now - lastSaveAt < 800) return;
+    lastSaveAt = now;
+    try {
+      storageSet('sessionStorage', 'sd-host-room', JSON.stringify({
+        code: net.code, myId: net.myId, isPublic: net.isPublic,
+        seats: net.seats, mySeat: net.mySeat, started: net.started,
+        atTable: net.atTable, engine: net.engine, music: net.music,
+        chat: net.chatStore ? net.chatStore.messages : [], ts: now
+      }));
+    } catch (e) {}
   }
   function createRoom(isPublic) {
     SD.stopLocal();
@@ -202,7 +276,11 @@
       var busRef = null;
       return Match.connectBus({
         clientId: myId,
-        will: { topic: tp.presence, payload: '' },
+        // last will = "host away" presence, NOT a cleared room: if the
+        // host's connection drops in the background, joiners see the
+        // host is away and wait instead of "room dismissed"
+        will: { topic: tp.presence, payload: JSON.stringify({
+          hostId: myId, name: name, started: false, away: true, ts: 0 }) },
         onBrokerConnect: function () {
           // re-assert presence on every (re)connect, incl. late brokers
           if (net && net.bus === busRef) publishPresence();
@@ -270,16 +348,47 @@
     }
     return attempt();
   }
-  // Guests ping every few seconds; silence means they left / lost network.
+  /* Guests ping every few seconds. Silence = background tab / lost
+     network, never an instant kick: in a started game a bot quietly
+     takes over the seat after AUTOBOT_MS (same name, nothing shown);
+     in the lobby the seat is kept for LOBBY_SEAT_KEEP_MS. */
   function hostWatchdog() {
     if (!net || net.role !== 'host') return;
     var now = Date.now();
-    net.seats.forEach(function (s) {
-      if (s.kind === 'human' && !s.host && s.connected && s.clientId &&
-          now - (s.lastSeen || 0) > 14000) {
+    var changed = false;
+    net.seats.forEach(function (s, seat) {
+      if (s.kind !== 'human' || s.host || !s.clientId) return;
+      var silent = now - (s.lastSeen || 0);
+      if (net.started) {
+        if (silent > AUTOBOT_MS && !s.autoBot) {
+          s.autoBot = true;
+          s.connected = false;
+          if (net.engine) net.engine.players[seat].connected = true; // invisible
+          changed = true;
+        }
+      } else if (silent > LOBBY_SEAT_KEEP_MS && s.connected) {
         onGuestLeave(s.clientId);
+      } else if (silent > 20000 && s.connected) {
+        s.connected = false; // lobby shows offline, seat kept
+        changed = true;
       }
     });
+    if (changed) {
+      if (net.started && net.engine) { broadcastState([]); if (net.driver) net.driver.poke(); }
+      else broadcastLobby();
+    }
+    // host away a long time on their own turn: bot plays the host seat
+    if (net.started && net.driver && hostHiddenLong()) net.driver.poke();
+  }
+  function seatReturned(seat) {
+    var s = net.seats[seat];
+    if (!s) return;
+    var wasAuto = !!s.autoBot;
+    s.autoBot = false;
+    s.connected = true;
+    s.lastSeen = Date.now();
+    if (net.engine) net.engine.players[seat].connected = true;
+    if (wasAuto && net.driver) net.driver.poke(); // bot stops at once
   }
 
   function seatOfClient(clientId) {
@@ -290,10 +399,8 @@
     if (msg.t === 'hello') {
       var name = String(msg.name || t('player')).slice(0, 20);
       var existing = seatOfClient(fromId);
-      if (existing !== -1) { // duplicate hello (retry / reconnect)
-        net.seats[existing].connected = true;
-        net.seats[existing].lastSeen = Date.now();
-        if (net.engine) net.engine.players[existing].connected = true;
+      if (existing !== -1) { // duplicate hello (retry / reconnect / return)
+        seatReturned(existing);
         sendTo(fromId, { t: 'welcome', yourId: fromId, code: net.code,
                          chatHistory: net.chatStore.messages, music: net.music });
         broadcastLobby();
@@ -308,9 +415,14 @@
         seat = pickSeat(net.seats, msg.seat, net.started);
       }
       if (seat === -1) { sendTo(fromId, { t: 'full' }); return; }
+      var reclaiming = net.seats[seat].kind === 'human';
       net.seats[seat] = { name: name, kind: 'human', clientId: fromId,
                           host: false, connected: true, lastSeen: Date.now() };
-      if (net.engine) net.engine.players[seat].connected = true;
+      if (net.engine) {
+        net.engine.players[seat].connected = true;
+        if (reclaiming) net.engine.players[seat].name = name;
+      }
+      if (reclaiming && net.driver) net.driver.poke(); // bot stops
       sendTo(fromId, { t: 'welcome', yourId: fromId, code: net.code,
                        chatHistory: net.chatStore.messages, music: net.music });
       systemChat('sys_joined', name);
@@ -323,11 +435,10 @@
     if (seatIdx === -1) return;
     net.seats[seatIdx].lastSeen = Date.now();
     if (msg.t === 'ping') {
-      if (!net.seats[seatIdx].connected) {
-        net.seats[seatIdx].connected = true;
-        if (net.engine) net.engine.players[seatIdx].connected = true;
-        broadcastLobby();
-        if (net.started) broadcastState([]);
+      if (!net.seats[seatIdx].connected || net.seats[seatIdx].autoBot) {
+        seatReturned(seatIdx); // back: bot stops, hand is theirs again
+        if (net.started) { broadcastState([]); sendStateTo(fromId, seatIdx, []); }
+        else broadcastLobby();
       }
     } else if (msg.t === 'bye') {
       onGuestLeave(fromId);
@@ -365,10 +476,12 @@
       cancelCountdown();
       broadcastLobby();
     } else {
+      /* Quiet: no toast, no chat, no offline badge. The seat keeps
+         their name; after AUTOBOT_MS of silence a bot plays it
+         invisibly, and they reclaim it by reopening the same link. */
       net.seats[seat].connected = false;
-      if (net.engine) net.engine.players[seat].connected = false;
-      systemChat('sys_disconnected', name);
-      SD.toast(t('disconnectedToast', { name: dispName(name) }), 5000);
+      net.seats[seat].lastSeen = Date.now();
+      if (net.engine) net.engine.players[seat].connected = true;
       broadcastState([]);
     }
     if (net.announcer) net.announcer.update();
@@ -393,11 +506,13 @@
   }
   function publicSeats() {
     return net.seats.map(function (s) {
-      return { name: s.name, kind: s.kind, host: s.host, connected: s.connected };
+      return { name: s.name, kind: s.kind, host: s.host,
+               connected: s.connected || !!s.autoBot || !!net.started };
     });
   }
   function broadcastLobby() {
     if (!net || net.role !== 'host') return;
+    saveHostRoom();
     net.seats.forEach(function (s, seat) {
       if (s.kind === 'human' && !s.host && s.clientId) {
         sendTo(s.clientId, { t: 'lobby', code: net.code, seats: publicSeats(),
@@ -461,6 +576,13 @@
     E.startHand(net.engine);
     net.driver = SD.createDriver({
       getState: function () { return net && net.engine; },
+      isBotSeat: function (seat) {
+        if (!net || !net.engine) return false;
+        if (net.engine.players[seat].type === 'bot') return true;
+        if (net.seats[seat] && net.seats[seat].autoBot) return true;
+        // host in another app >45s on their own turn: bot covers them
+        return seat === net.mySeat && hostHiddenLong();
+      },
       difficultyForSeat: function () { return SD.getHostDifficulty(); },
       onUpdate: function (events) { broadcastState(events); },
       onHumanTurn: function () {}
@@ -528,6 +650,7 @@
   }
   function broadcastState(events) {
     if (!net || net.role !== 'host' || !net.engine) return;
+    saveHostRoom();
     net.seats.forEach(function (s, seat) {
       if (s.kind === 'human' && !s.host && s.clientId) {
         sendStateTo(s.clientId, seat, events);
@@ -580,19 +703,34 @@
   }
 
   /* ================= GUEST ================= */
-  function joinRoom(code, preferredSeat) {
+  function joinRoom(code, preferredSeat, opts) {
+    opts = opts || {};
     code = String(code || '').trim().toUpperCase();
     if (!code) return Promise.reject(new Error(t('roomCodeRequired')));
     SD.stopLocal();
     cleanup();
     var name = SD.myName();
     var tp = topics(code);
-    var myId = Match.randomId('sd-');
-    return Match.connectBus({ clientId: myId }).then(function (bus) {
+    /* stable identity: reopening the same invite link reclaims the
+       same seat (and hand) instead of joining as a stranger */
+    var myId = storageGet('localStorage', 'sd-guest-id');
+    if (!myId) {
+      myId = Match.randomId('sd-');
+      storageSet('localStorage', 'sd-guest-id', myId);
+    }
+    return Match.connectBus({ clientId: myId,
+      onBrokerConnect: function () {
+        if (net && net.role === 'guest' && net.myId === myId) {
+          sendUp({ t: 'ping' });
+          if (!net.welcomed) sendUp({ t: 'hello', name: name,
+            seat: preferredSeat == null ? null : preferredSeat });
+        }
+      } }).then(function (bus) {
       return new Promise(function (resolve, reject) {
         net = { role: 'guest', bus: bus, myId: myId, code: code, topics: tp,
                 mySeat: null, seats: emptySeats(), started: false, atTable: false,
-                lastSnap: null, hostSeen: false, lastHostMsg: 0,
+                lastSnap: null, hostSeen: false, hostAway: false, lastHostMsg: 0,
+                preferredSeat: preferredSeat == null ? null : preferredSeat,
                 helloTimer: null, pingTimer: null, watchdogTimer: null };
         var settled = false;
         var joinedAt = Date.now();
@@ -611,15 +749,21 @@
         bus.onMessage(function (topic, text) {
           if (!net || net.bus !== bus) return;
           if (topic === tp.presence) {
-            if (!text) { // retained presence cleared: host left / died
-              if (settled && net.hostSeen) hostGone();
+            if (!text) { // cleared presence: treat as away, never dismiss
+              net.hostAway = true;
               return;
             }
             try {
               var pr = JSON.parse(text);
-              if (pr && pr.hostId && Date.now() - (pr.ts || 0) < 20000) {
-                net.hostSeen = true;
-                net.lastHostMsg = Date.now();
+              if (pr && pr.hostId) {
+                var wasAway = net.hostAway;
+                net.hostSeen = true; // room exists, however old the beat
+                net.hostAway = !!pr.away ||
+                  Date.now() - (pr.ts || 0) > 30000;
+                if (!pr.away && pr.ts) net.lastHostMsg = Date.now();
+                if (wasAway && !net.hostAway && settled) {
+                  SD.toast(t('hostBackToast'), 3000);
+                }
               }
             } catch (e) {}
             return;
@@ -628,6 +772,7 @@
           if (!msg || msg.from === myId) return; // ignore own messages
           net.lastHostMsg = Date.now();
           net.hostSeen = true;
+          net.hostAway = false;
           if (msg.t === 'hostbye') {
             if (settled) hostGone();
             else fail(t('joinFailedHostClosed'));
@@ -687,17 +832,28 @@
         hello();
         net.helloTimer = setInterval(hello, 2000);
         net.pingTimer = setInterval(function () { sendUp({ t: 'ping' }); }, 4000);
+        var awayToastShown = false;
         net.watchdogTimer = setInterval(function () {
           if (!net || net.bus !== bus) return;
           var now = Date.now();
+          var waitLimit = opts.waitMs || JOIN_WAIT_MS;
           if (!settled) {
-            if (!net.hostSeen && now - joinedAt > 7000) {
-              fail(t('roomNotFound'));
-            } else if (now - joinedAt > 16000) {
+            if (!net.hostSeen && now - joinedAt > 15000) {
+              fail(t('roomNotFound')); // no presence at all: wrong code
+            } else if (net.hostSeen && now - joinedAt > waitLimit) {
               fail(t('hostNoResponse'));
+            } else if (net.hostSeen && now - joinedAt > 6000) {
+              // host is in Messenger sending the code: wait patiently,
+              // hello keeps retrying and joins the moment they return
+              var el = $('onlineStatus');
+              if (el) el.textContent = t('hostAwayWaiting');
             }
-          } else if (net.hostSeen && now - net.lastHostMsg > 25000) {
-            hostGone();
+          } else if (net.hostSeen && now - net.lastHostMsg > 30000 &&
+                     !awayToastShown) {
+            awayToastShown = true; // room stays open, just tell them
+            SD.toast(t('hostAwayToast'), 5200);
+          } else if (now - net.lastHostMsg <= 30000) {
+            awayToastShown = false;
           }
         }, 1000);
       });
@@ -1063,7 +1219,7 @@
       var room = candidates[0];
       tried.push(room.code);
       setQuickKey(true, 'roomFoundJoining');
-      return joinRoom(room.code).then(function () {
+      return joinRoom(room.code, null, { waitMs: 20000 }).then(function () {
         setQuickKey(false, null);
       }).catch(function () {
         if (!searching) throw new Error('cancelled');
@@ -1113,9 +1269,115 @@
 
   }
 
+  /* Reload / tab-kill restore: same code, same seats, same game.
+     Guests who were waiting (hello retrying) join as soon as the
+     restored host is back; absent players' seats are bot-covered
+     after AUTOBOT_MS and reclaimable via the same link. */
+  function resumeHostRoom(saved) {
+    var tp = topics(saved.code);
+    var name = saved.seats[saved.mySeat].name;
+    return Match.connectBus({
+      clientId: saved.myId,
+      will: { topic: tp.presence, payload: JSON.stringify({
+        hostId: saved.myId, name: name, started: !!saved.started,
+        away: true, ts: 0 }) },
+      onBrokerConnect: function () {
+        if (net && net.role === 'host' && net.code === saved.code) {
+          publishPresence();
+          if (net.announcer) net.announcer.update();
+        }
+      }
+    }).then(function (bus) {
+      SD.stopLocal();
+      net = {
+        role: 'host', bus: bus, myId: saved.myId, code: saved.code,
+        topics: tp, isPublic: !!saved.isPublic, seats: saved.seats,
+        engine: saved.engine || null, driver: null,
+        started: !!saved.started, atTable: !!saved.atTable,
+        mySeat: saved.mySeat, chatStore: Chat.createStore(),
+        announcer: null, music: saved.music || null,
+        countdown: null, countdownTimer: null,
+        heartbeatTimer: null, watchdogTimer: null
+      };
+      var now = Date.now();
+      net.seats.forEach(function (s2, seat) {
+        if (s2.host) { s2.connected = true; s2.lastSeen = now; }
+        else if (s2.kind === 'human') {
+          s2.connected = false; s2.autoBot = false; s2.lastSeen = now;
+        }
+        if (net.engine) net.engine.players[seat].connected = true;
+      });
+      (saved.chat || []).forEach(function (m) {
+        Chat.addMessage(net.chatStore, m);
+      });
+      bus.onMessage(function (topic, text) {
+        if (!net || net.bus !== bus || topic !== tp.up) return;
+        var msg = parseMsg(text);
+        if (!msg || msg.from === saved.myId) return;
+        onGuestMessage(msg.from, msg);
+      });
+      bus.subscribe(tp.up);
+      publishPresence();
+      net.heartbeatTimer = setInterval(publishPresence, 5000);
+      net.watchdogTimer = setInterval(hostWatchdog, 3000);
+      SD.chat.reset(saved.myId);
+      (saved.chat || []).forEach(function (m) { SD.chat.incoming(m); });
+      SD.chat.setSendFn(hostChatSend);
+      wireMusicHook();
+      SD.chat.setVisible(true);
+      SD.setActionHandler(hostAction);
+      $('hostControls').classList.remove('hidden');
+      if (net.started && net.engine) {
+        net.driver = SD.createDriver({
+          getState: function () { return net && net.engine; },
+          isBotSeat: function (seat) {
+            if (!net || !net.engine) return false;
+            if (net.engine.players[seat].type === 'bot') return true;
+            if (net.seats[seat] && net.seats[seat].autoBot) return true;
+            return seat === net.mySeat && hostHiddenLong();
+          },
+          difficultyForSeat: function () { return SD.getHostDifficulty(); },
+          onUpdate: function (events) { broadcastState(events); },
+          onHumanTurn: function () {}
+        });
+        SD.showScreen('game');
+        broadcastState([]);
+        net.driver.poke();
+      } else if (net.atTable) {
+        broadcastLobby();
+      } else {
+        showLobby();
+        broadcastLobby();
+      }
+      if (net.isPublic && !net.started) {
+        net.announcer = Match.announceRoom(saved.code, name, function () {
+          return net && !net.started ? freeSeatCount(net.seats) : 0;
+        }, bus);
+      }
+      SD.toast(t('roomRestored'), 5200);
+      saveHostRoom();
+    }).catch(function () { /* stay on home; saved room kept for retry */ });
+  }
+  (function maybeResume() {
+    if (roomParam) return; // joining someone else's room via link
+    var raw = storageGet('sessionStorage', 'sd-host-room');
+    if (!raw) return;
+    try {
+      var saved = JSON.parse(raw);
+      if (saved && saved.code && saved.myId && saved.seats &&
+          Date.now() - (saved.ts || 0) < 1800000) {
+        resumeHostRoom(saved);
+      } else {
+        storageSet('sessionStorage', 'sd-host-room', null);
+      }
+    } catch (e) {}
+  })();
+
   window.SDOnline = {
     inviteLink: inviteLink, parseInviteParams: parseInviteParams, pickSeat: pickSeat,
     leaveRoom: leaveRoom, startOnlineGame: startOnlineGame, enterTable: enterTable,
+    _hostWatchdog: hostWatchdog, _onForeground: onForeground,
+    AUTOBOT_MS: AUTOBOT_MS, JOIN_WAIT_MS: JOIN_WAIT_MS,
     _net: function () { return net; },
     rerender: function () {
       if (quickStatusKey) $('quickStatus').textContent = t(quickStatusKey);

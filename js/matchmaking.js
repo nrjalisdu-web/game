@@ -16,7 +16,7 @@
     'wss://broker.hivemq.com:8884/mqtt',
     'wss://test.mosquitto.org:8081/mqtt'
   ];
-  var MAX_AGE_MS = 30000;
+  var MAX_AGE_MS = 180000; // host may be in Messenger: announcement stays valid 3 min
 
   function randomId(prefix) {
     var s = '';
@@ -117,6 +117,13 @@
           return sent;
         },
         onMessage: function (fn) { handlers.push(fn); },
+        // nudge disconnected broker clients to reconnect right now
+        // (called when the tab/app comes back to the foreground)
+        kick: function () {
+          clients.forEach(function (c) {
+            if (!c.connected) { try { c.reconnect(); } catch (e) {} }
+          });
+        },
         close: function () {
           closed = true;
           clients.forEach(function (c) { try { c.end(true); } catch (e) {} });
@@ -152,11 +159,17 @@
           var connectOpts = {
             // unique per broker connection; the logical sender id travels
             // inside every envelope, not in the MQTT clientId
-            clientId: clientId + '-' + i + '-' + Math.random().toString(36).slice(2, 8),
+            // stable id per broker + persistent session: the broker
+            // queues QoS-1 messages while this tab is in the background
+            // or briefly disconnected, and delivers them on return
+            clientId: clientId + '-' + i,
             connectTimeout: 7000,
             reconnectPeriod: 4000,
-            clean: true,
-            keepalive: 30
+            clean: false,
+            // long keepalive: background tabs get their timers throttled
+            // to ~1/min, so a 30s keepalive made brokers drop the host
+            // (firing the will) just for switching to Messenger
+            keepalive: 120
           };
           if (opts.will) {
             connectOpts.will = {

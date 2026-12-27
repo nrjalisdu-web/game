@@ -644,12 +644,16 @@
       if (state.phase === 'handEnd' || state.phase === 'matchEnd') return;
       var seat = state.turn;
       if (seat == null) return;
-      if (state.players[seat].type !== 'bot') { cfg.onHumanTurn && cfg.onHumanTurn(seat); return; }
+      var botSeat = cfg.isBotSeat ? cfg.isBotSeat(seat)
+        : state.players[seat].type === 'bot';
+      if (!botSeat) { cfg.onHumanTurn && cfg.onHumanTurn(seat); return; }
       timer = setTimeout(function () { botAct(state, seat); },
         cfg.botDelay || botThinkDelay(state.phase));
     }
     function botAct(state, seat) {
       if (stopped || cfg.getState() !== state || state.turn !== seat) return;
+      // the human may have come back while the bot was "thinking"
+      if (cfg.isBotSeat && !cfg.isBotSeat(seat)) { poke(); return; }
       try {
         var diff = cfg.difficultyForSeat ? cfg.difficultyForSeat(seat) : 'medium';
         if (state.phase === 'playing' && AI.wantsSeeTrump(state, seat, diff)) {
