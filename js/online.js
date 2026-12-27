@@ -550,9 +550,14 @@
     broadcastChat(msg);
   }
   function relayReaction(senderId, msgId, emoji) {
-    if (!Chat.applyReaction(net.chatStore, msgId, emoji, senderId)) return;
-    SD.chat.reaction(msgId, emoji, senderId);
-    broadcastAll({ t: 'reaction', msgId: msgId, emoji: emoji, senderId: senderId });
+    var reactions = Chat.applyReaction(net.chatStore, msgId, emoji, senderId);
+    if (!reactions) return;
+    /* Broadcast the authoritative map and SET it everywhere (never
+       toggle): the sender already showed it optimistically, and a
+       toggle here used to erase the reaction on the host's screen. */
+    SD.chat.setReactions(msgId, reactions);
+    broadcastAll({ t: 'reaction', msgId: msgId, emoji: emoji,
+                   senderId: senderId, reactions: reactions });
   }
   function hostChatSend(kind, payload) {
     if (!net || net.role !== 'host') return;
@@ -656,7 +661,8 @@
           } else if (msg.t === 'chatMsg') {
             SD.chat.incoming(msg.msg);
           } else if (msg.t === 'reaction') {
-            SD.chat.reaction(msg.msgId, msg.emoji, msg.senderId);
+            if (msg.reactions) SD.chat.setReactions(msg.msgId, msg.reactions);
+            else SD.chat.reaction(msg.msgId, msg.emoji, msg.senderId);
           } else if (msg.t === 'music') {
             if (msg.music && msg.music.byId !== myId && window.SDMusic) {
               window.SDMusic.applyRemote(msg.music);

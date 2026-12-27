@@ -33,9 +33,25 @@
   function addMessage(store, msg) {
     if (!msg || !msg.id || store.byId[msg.id]) return false;
     if (!msg.system && !sanitizeText(msg.text)) return false;
-    msg.text = sanitizeText(msg.text);
-    msg.name = String(msg.name || '').slice(0, 20);
-    if (!msg.reactions || typeof msg.reactions !== 'object') msg.reactions = {};
+    // Store a copy, never the caller's object: the host's authoritative
+    // store and its UI store must not share one message (a reaction
+    // applied to both used to toggle itself back off and disappear).
+    msg = Object.assign({}, msg, {
+      text: sanitizeText(msg.text),
+      name: String(msg.name || '').slice(0, 20),
+      replyTo: msg.replyTo ? Object.assign({}, msg.replyTo) : null
+    });
+    // Deep-copy reactions: the host keeps an authoritative store AND a UI
+    // store; sharing one object made a reaction toggle itself back off.
+    var reactions = {};
+    if (msg.reactions && typeof msg.reactions === 'object') {
+      Object.keys(msg.reactions).forEach(function (emoji) {
+        if (Array.isArray(msg.reactions[emoji])) {
+          reactions[emoji] = msg.reactions[emoji].slice();
+        }
+      });
+    }
+    msg.reactions = reactions;
     store.messages.push(msg);
     store.byId[msg.id] = msg;
     if (store.messages.length > 300) {
@@ -48,12 +64,29 @@
   function applyReaction(store, msgId, emoji, senderId) {
     var msg = store.byId[msgId];
     if (!msg || !emoji || !senderId) return null;
-    emoji = String(emoji).slice(0, 8);
+    emoji = String(emoji).slice(0, 16);
     if (!msg.reactions[emoji]) msg.reactions[emoji] = [];
     var list = msg.reactions[emoji];
     var i = list.indexOf(senderId);
     if (i === -1) list.push(senderId); else list.splice(i, 1);
     if (!list.length) delete msg.reactions[emoji];
+    return msg.reactions;
+  }
+  // Set the authoritative reactions map (host broadcast). Idempotent:
+  // receiving it twice, or after an optimistic local toggle, is safe.
+  function setReactions(store, msgId, reactions) {
+    var msg = store.byId[msgId];
+    if (!msg || !reactions || typeof reactions !== 'object') return null;
+    var clean = {};
+    Object.keys(reactions).forEach(function (emoji) {
+      var list = reactions[emoji];
+      if (!Array.isArray(list)) return;
+      var senders = list.map(String).filter(function (id, i) {
+        return id && list.indexOf(id) === i;
+      });
+      if (senders.length) clean[String(emoji).slice(0, 16)] = senders;
+    });
+    msg.reactions = clean;
     return msg.reactions;
   }
   function reactionSummary(msg) {
@@ -65,7 +98,7 @@
 
   var api = {
     createStore: createStore, buildMessage: buildMessage,
-    addMessage: addMessage, applyReaction: applyReaction,
+    addMessage: addMessage, applyReaction: applyReaction, setReactions: setReactions,
     reactionSummary: reactionSummary, sanitizeText: sanitizeText
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

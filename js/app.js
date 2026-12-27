@@ -127,9 +127,10 @@
       '<div class="corner br">' + label + '<small>' + sym + '</small></div></div>';
   }
   var POS = ['bottom', 'right', 'top', 'left'];
-  /* Card animation timing: slow, clear sweeps (see style.css). */
-  var ANIM = { cardFlyMs: 850, collectDelayMs: 1000, collectMs: 900,
-               trickPauseMs: 3000 };
+  /* Card animation timing: clear sweeps, a touch faster than before
+     so the game feels alive but every card is still easy to follow. */
+  var ANIM = { cardFlyMs: 620, collectDelayMs: 750, collectMs: 650,
+               trickPauseMs: 2100 };
   var seenPlayIds = {}, seenPlayHand = -1, lastCenterKey = '', lastOwnFlyAt = 0;
   var dealtHandNo = -1, dealtHandLen = 0;
   function relPos(seat, viewer) { return POS[(seat - viewer + 4) % 4]; }
@@ -178,7 +179,10 @@
     /* scoreboard: compact team badges (blue / red) with tricks, bid and
        points — no long names here, so nothing is cut off on mobile.
        Names live at the seats, with a matching team-colour dot. */
-    var info = 'হাত ' + bn(snap.handNumber);
+    var trumpLabel = snap.trumpRevealed
+      ? 'রং: <span class="trump-suit' + (isRed(snap.trumpSuit) ? ' red' : '') + '">' +
+        E.SUIT_SYMBOL[snap.trumpSuit] + '</span> ' + E.SUIT_BN[snap.trumpSuit]
+      : (snap.hiddenTrump ? 'রং লুকানো 🤫' : 'রং ঠিক হয়নি');
     $('scoreboard').innerHTML =
       [0, 1].map(function (team) {
         var bidAmt = null;
@@ -191,12 +195,14 @@
           (team === 0 ? '♠' : '♥') + '</span>' +
           '<span class="score-stats">' +
           '<span class="stat">পিঠ <b>' + bn(snap.teamTricks[team]) + '</b></span>' +
-          (bidAmt != null
-            ? '<span class="stat bid-stat">ডাক <b>' + bn(bidAmt) + '</b></span>' : '') +
+          '<span class="stat bid-stat">ডাক <b>' +
+          (bidAmt != null ? bn(bidAmt) : '—') + '</b></span>' +
           '<span class="stat">পয়েন্ট <b>' + bn(snap.scores[team]) + '</b></span>' +
           '</span></div>';
       }).join('') +
-      '<div class="score-chip info">' + info + '</div>';
+      '<div class="score-chip info"><span class="hand-label">হাত ' +
+      bn(snap.handNumber) + '</span><span class="trump-badge">' + trumpLabel +
+      '</span></div>';
 
     /* seats */
     var sittingOut = (snap.bid === 10 && snap.bidder != null)
@@ -247,14 +253,9 @@
 
     /* center */
     var center = '';
-    if (snap.phase === 'playing' || snap.phase === 'trickEnd') {
-      if (snap.trumpRevealed) {
-        center += '<div class="trump-info">রং: ' + E.SUIT_SYMBOL[snap.trumpSuit] + ' ' +
-          E.SUIT_BN[snap.trumpSuit] + '</div>';
-      } else if (snap.hiddenTrump) {
-        center += '<div class="trump-info">রং এখনো লুকানো 🤫</div>' +
-          '<div class="hidden-trump" title="লুকানো রং">?</div>';
-      }
+    if ((snap.phase === 'playing' || snap.phase === 'trickEnd') &&
+        !snap.trumpRevealed && snap.hiddenTrump) {
+      center += '<div class="hidden-trump" title="লুকানো রং">?</div>';
     }
     var trickPlays = snap.phase === 'trickEnd' && snap.lastTrick
       ? snap.lastTrick.plays : snap.currentTrick;
@@ -264,12 +265,12 @@
       var isNew = !seenPlayIds[play.card.id];
       seenPlayIds[play.card.id] = true;
       /* Own card already swept up from the hand; don't sweep it twice. */
-      if (play.seat === viewer && Date.now() - lastOwnFlyAt < 1600) isNew = false;
+      if (play.seat === viewer && Date.now() - lastOwnFlyAt < 1100) isNew = false;
       var cls = 'played-card' + (play.seat === winnerSeat ? ' winner' : '') +
         (isNew ? ' just-played' : '') +
         (winnerSeat >= 0 ? ' collecting collect-to-' + relPos(winnerSeat, viewer) : '');
       center += '<div class="' + cls + '" data-pos="' + relPos(play.seat, viewer) +
-        '" style="--collect-delay:' + (ANIM.collectDelayMs + i * 90) + 'ms">' +
+        '" style="--collect-delay:' + (ANIM.collectDelayMs + i * 70) + 'ms">' +
         cardFace(play.card) + '</div>';
     });
     var banner = turnBanner(snap, viewer);
@@ -342,7 +343,7 @@
     }
     if (snap.phase === 'playing') {
       bar.innerHTML = snap.turn === viewer
-        ? '<span>তোমার চাল — কার্ডটা উপরে সোয়াইপ করো 👆</span>'
+        ? '<span>তোমার চাল — কার্ডটা টেনে টেবিলে নিয়ে ছাড়ো 👆</span>'
         : '<span>পিঠ ' + bn(snap.tricksPlayed + 1) + ' / ' + bn(13) + '</span>';
       return;
     }
@@ -393,9 +394,12 @@
   }
 
 
-  /* ----- swipe-up to play (pointer drag; double-tap fallback) ----- */
-  function shouldPlaySwipe(dy, velocityY) {
-    return dy < -45 || (dy < -18 && velocityY < -0.45);
+  /* ----- drag-to-play: pull the card anywhere on screen, drop it on
+     the table (or flick it up) and it settles into the trick. A short
+     or sideways drag springs smoothly back into the hand. ----- */
+  function shouldPlaySwipe(dy, velocityY, droppedOnTable) {
+    return dy < -48 || (dy < -18 && velocityY < -0.45) ||
+      (!!droppedOnTable && dy < -24);
   }
   var suppressClickUntil = 0;
   function wireCardGesture(btn, ctx) {
@@ -413,23 +417,35 @@
       Fx.sounds.card();
       act({ kind: 'play', cardId: id });
     }
-    function flyAndPlay() {
-      if (btn.dataset.flying) return; // already sweeping to the table
+    /* Sweep from wherever the finger left the card to its place in the
+       trick (bottom slot), a little faster than the old slow fly. */
+    function flyAndPlay(fromDx, fromDy) {
+      if (btn.dataset.flying) return;
       btn.dataset.flying = '1';
-      var cardRect = btn.getBoundingClientRect();
-      var center = $('centerArea').getBoundingClientRect();
-      var dx = (center.left + center.width / 2) - (cardRect.left + cardRect.width / 2);
-      var dy = (center.top + center.height * 0.66) - (cardRect.top + cardRect.height / 2);
-      btn.classList.remove('dragging');
+      var rect = btn.getBoundingClientRect();
+      var originX = rect.left + rect.width / 2 - (fromDx || 0);
+      var originY = rect.top + rect.height / 2 - (fromDy || 0);
+      var table = $('centerArea').getBoundingClientRect();
+      var dx = (table.left + table.width / 2) - originX;
+      var dy = (table.top + table.height * 0.65) - originY;
+      btn.classList.remove('dragging', 'snapback');
       btn.classList.add('flying');
-      btn.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(1.04) rotate(-3deg)';
+      btn.style.transform = 'translate(' + dx + 'px,' + dy +
+        'px) scale(1.02) rotate(-3deg)';
       lastOwnFlyAt = Date.now();
-      setTimeout(play, 720); // card sweeps slowly to the table (.8s fly)
+      setTimeout(play, 400);
+    }
+    function snapBack(thenReject) {
+      btn.classList.remove('dragging');
+      btn.classList.add('snapback');
+      btn.style.transform = '';
+      setTimeout(function () { btn.classList.remove('snapback'); }, 420);
+      if (thenReject) setTimeout(reject, 240);
     }
     btn.addEventListener('dblclick', function (ev) {
       ev.preventDefault();
       if (ctx.selectingTrump) return;
-      if (ctx.myTurn && ctx.isLegal) flyAndPlay(); else reject();
+      if (ctx.myTurn && ctx.isLegal) flyAndPlay(0, 0); else reject();
     });
     btn.addEventListener('click', function (ev) {
       if (Date.now() < suppressClickUntil) return;
@@ -439,44 +455,57 @@
       } else if (ev.detail === 0 && ctx.myTurn && ctx.isLegal) {
         play(); // keyboard Enter/Space accessibility
       }
-      // plain tap/click does NOT play: swipe up (or double-tap) does
+      // plain tap/click does NOT play: drag to the table (or double-tap)
     });
     var drag = null;
     btn.addEventListener('pointerdown', function (ev) {
-      if (ctx.selectingTrump) return;
-      drag = { x: ev.clientX, y: ev.clientY, lastY: ev.clientY,
-               lastT: performance.now(), vy: 0, moved: false };
+      if (ctx.selectingTrump || btn.dataset.flying) return;
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      btn.classList.remove('deal-in', 'snapback', 'shake');
+      drag = { x: ev.clientX, y: ev.clientY, lastX: ev.clientX,
+               lastY: ev.clientY, lastT: performance.now(), vx: 0, vy: 0,
+               dx: 0, dy: 0, moved: false, rect: btn.getBoundingClientRect() };
       try { btn.setPointerCapture(ev.pointerId); } catch (e) {}
       btn.classList.add('dragging');
+      ev.preventDefault();
     });
     btn.addEventListener('pointermove', function (ev) {
       if (!drag) return;
       var now = performance.now();
       var dt = Math.max(1, now - drag.lastT);
+      drag.vx = (ev.clientX - drag.lastX) / dt;
       drag.vy = (ev.clientY - drag.lastY) / dt;
-      drag.lastY = ev.clientY; drag.lastT = now;
-      var dx = ev.clientX - drag.x;
-      var dy = Math.min(24, ev.clientY - drag.y);
+      drag.lastX = ev.clientX; drag.lastY = ev.clientY; drag.lastT = now;
+      /* follow the finger anywhere, but keep the card on screen */
+      var dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+      if (drag.rect.width > 0 && drag.rect.height > 0) {
+        dx = Math.max(6 - drag.rect.left,
+               Math.min(window.innerWidth - 6 - drag.rect.right, dx));
+        dy = Math.max(6 - drag.rect.top,
+               Math.min(window.innerHeight - 6 - drag.rect.bottom, dy));
+      }
       if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true;
-      btn.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(1.09) rotate(' +
-        (dx / 22) + 'deg)';
-      drag.dy = dy;
+      drag.dx = dx; drag.dy = dy;
+      var tilt = Math.max(-11, Math.min(11, dx / 22 + drag.vx * 6));
+      btn.style.transform = 'translate(' + dx + 'px,' + dy +
+        'px) scale(1.09) rotate(' + tilt + 'deg)';
     });
     function endDrag(ev, cancelled) {
       if (!drag) return;
-      var dy = drag.dy || 0, vy = drag.vy, moved = drag.moved;
+      var dx = drag.dx, dy = drag.dy, vy = drag.vy, moved = drag.moved;
+      var centreX = drag.rect.left + drag.rect.width / 2 + dx;
+      var centreY = drag.rect.top + drag.rect.height / 2 + dy;
       drag = null;
-      btn.classList.remove('dragging');
       if (moved) suppressClickUntil = Date.now() + 350;
-      if (!cancelled && shouldPlaySwipe(dy, vy)) {
-        if (ctx.myTurn && ctx.isLegal) { flyAndPlay(); return; }
-        btn.style.transform = '';
-        reject();
+      var table = $('centerArea').getBoundingClientRect();
+      var onTable = centreX >= table.left && centreX <= table.right &&
+                    centreY >= table.top && centreY <= table.bottom;
+      if (!cancelled && shouldPlaySwipe(dy, vy, onTable)) {
+        if (ctx.myTurn && ctx.isLegal) { flyAndPlay(dx, dy); return; }
+        snapBack(true);
         return;
       }
-      btn.classList.add('snapback');
-      btn.style.transform = '';
-      setTimeout(function () { btn.classList.remove('snapback'); }, 300);
+      snapBack(false);
     }
     btn.addEventListener('pointerup', function (ev) { endDrag(ev, false); });
     btn.addEventListener('pointercancel', function (ev) { endDrag(ev, true); });
@@ -867,8 +896,10 @@
     $('emojiPicker').classList.add('hidden');
   }
   function sendReaction(msgId, emoji) {
+    /* show it on my screen at once; online the host then broadcasts the
+       authoritative map, which setReactions applies idempotently */
+    chatReaction(msgId, emoji, myChatId);
     if (chatSendFn) chatSendFn('reaction', { msgId: msgId, emoji: emoji });
-    else chatReaction(msgId, emoji, myChatId);
   }
   $('chatSendBtn').addEventListener('click', sendChat);
   $('chatInput').addEventListener('keydown', function (ev) {
@@ -892,8 +923,14 @@
   function chatReaction(msgId, emoji, senderId) {
     if (Chat.applyReaction(chatStore, msgId, emoji, senderId)) renderChat();
   }
+  function chatSetReactions(msgId, reactions) {
+    if (Chat.setReactions(chatStore, msgId, reactions)) renderChat();
+  }
 
+  var lastWindowWidth = window.innerWidth;
   window.addEventListener('resize', function () {
+    if (Math.abs(window.innerWidth - lastWindowWidth) < 2) return;
+    lastWindowWidth = window.innerWidth;
     if (local && currentScreen === 'game') renderLocal([]);
     else if (window.SDOnline) window.SDOnline.rerender();
   });
@@ -914,6 +951,7 @@
     },
     chat: {
       reset: chatReset, incoming: chatIncoming, reaction: chatReaction,
+      setReactions: chatSetReactions,
       setVisible: setChatVisible,
       setSendFn: function (fn) { chatSendFn = fn; }
     }

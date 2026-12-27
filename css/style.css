@@ -855,3 +855,133 @@ body.playing .score-stats .stat b { font-size: .92rem; }
  border:2px solid var(--accent);border-radius:999px;padding:8px 22px;
  font-weight:800;font-size:1.08rem;box-shadow:var(--shadow);white-space:nowrap;
  max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+
+/* ===== stable table: fixed-size bars, card sizes from the table
+   itself, trump badge in the score bar, drag-anywhere cards ===== */
+/* svh = the small (toolbar-visible) viewport height: the shell and
+   therefore the table do not resize when the mobile browser toolbar
+   shows/hides while playing. */
+html, body { height: 100dvh; height: 100svh; }
+body { height: 100dvh; height: 100svh; }
+.chat-panel { height: 100dvh; height: 100svh; max-height: 100svh; }
+/* hand cards sized by width AND stable height, never dvh */
+:root { --card-w: clamp(40px, min(15vw, 8.2svh), 72px);
+        --card-h: calc(var(--card-w) * 1.42); }
+@media (min-width: 1025px) {
+  :root { --card-w: clamp(56px, 9svh, 76px); }
+}
+/* every bar around the table has a FIXED height, so the felt (flex:1)
+   keeps exactly the same size from bidding to the last trick:
+   scoreboard no longer grows when a bid appears, the action bar no
+   longer wraps taller, and the hand area always reserves two rows
+   on mobile even when only a few cards are left. */
+body.playing .scoreboard { height: 68px; flex: none; }
+body.playing .score-chip { height: 100%; align-items: center; }
+body.playing .score-chip.info {
+  flex-direction: column; gap: 2px; justify-content: center;
+  text-align: center; overflow: hidden; line-height: 1.25;
+}
+.hand-label { font-size: .8rem; font-weight: 700; white-space: nowrap; }
+.trump-badge {
+  display: inline-block; white-space: nowrap; font-weight: 800;
+  font-size: .86rem; line-height: 1.3; padding: 1px 10px;
+  border-radius: 999px; color: var(--text);
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  border: 1.5px solid var(--accent);
+}
+.trump-suit { font-size: 1.02rem; }
+.trump-suit.red { color: #dc2626; }
+body.playing .action-bar {
+  height: 58px; min-height: 58px; flex: none; overflow: hidden;
+  align-content: center;
+}
+body.playing .hand-area {
+  flex: none; height: calc(2 * var(--card-h) + 16px);
+  display: flex; flex-direction: column; justify-content: center;
+  overflow: visible;
+}
+@media (min-width: 680px) {
+  body.playing .hand-area { height: calc(var(--card-h) + 16px); }
+}
+/* the felt is a size container: played cards and their sweep paths
+   are measured from the table itself, so a played card always fits
+   fully inside it at any screen size and is never half cut off. */
+body.playing .table-wrap { overflow: visible; }
+.felt { container-type: size; overflow: visible; }
+.played-card .card-face {
+  --card-w: min(76px, 16cqw, 20cqh);
+  --card-h: calc(var(--card-w) * 1.42);
+}
+.played-card[data-pos="bottom"] { left: 50%; top: 65%; --from-x: 0px; --from-y: 42cqh; }
+.played-card[data-pos="top"] { left: 50%; top: 35%; --from-x: 0px; --from-y: -42cqh; }
+.played-card[data-pos="left"] { left: 32%; top: 50%; --from-x: -42cqw; --from-y: 0px; }
+.played-card[data-pos="right"] { left: 68%; top: 50%; --from-x: 42cqw; --from-y: 0px; }
+.played-card.just-played { animation: playIn .62s cubic-bezier(.16,.84,.3,1) both; }
+.played-card.collecting {
+  animation: collectToWinner .65s cubic-bezier(.45,.05,.35,1) var(--collect-delay, 750ms) both;
+}
+.played-card.just-played.collecting {
+  animation: playIn .62s cubic-bezier(.16,.84,.3,1) both,
+    collectToWinner .65s cubic-bezier(.45,.05,.35,1) var(--collect-delay, 750ms) both;
+}
+.played-card.collect-to-bottom { --collect-x: 0px; --collect-y: 44cqh; }
+.played-card.collect-to-top { --collect-x: 0px; --collect-y: -44cqh; }
+.played-card.collect-to-left { --collect-x: -44cqw; --collect-y: 0px; }
+.played-card.collect-to-right { --collect-x: 44cqw; --collect-y: 0px; }
+.hidden-trump { width: 40px; height: 57px; z-index: 1; }
+.turn-banner { bottom: 52px; z-index: 5; max-width: 92%; }
+/* seats hug the felt edge instead of floating over the played cards */
+.seat-top { left: 50%; top: 8px; transform: translate(-50%, 0); }
+.seat-bottom { left: 50%; top: auto; bottom: 8px; transform: translate(-50%, 0); }
+.seat-left { left: 6px; top: 50%; transform: translate(0, -50%); }
+.seat-right { left: auto; right: 6px; top: 50%; transform: translate(0, -50%); }
+.name-plate { max-width: 34vw; }
+.mini-fan { height: 30px; }
+.mini-fan .back { width: 21px; height: 30px; margin-left: -12px; }
+.seat-left .mini-fan .back, .seat-right .mini-fan .back {
+  margin-left: 0; margin-top: -21px;
+}
+.seat-left .mini-fan .back:first-child,
+.seat-right .mini-fan .back:first-child { margin-top: 0; }
+/* drag-anywhere hand cards: smooth follow, spring back, fast settle */
+.hand-card { will-change: transform; }
+.hand-card.dragging {
+  z-index: 40; cursor: grabbing; transition: none !important;
+  filter: drop-shadow(0 24px 28px rgba(0,0,0,.55));
+}
+.hand-card.snapback { transition: transform .38s cubic-bezier(.2,1.35,.35,1); }
+.hand-card.flying {
+  z-index: 41;
+  transition: transform .48s cubic-bezier(.16,.84,.3,1), opacity .48s ease;
+}
+.hand-card.deal-in { animation: dealIn .45s cubic-bezier(.16,.84,.3,1) var(--deal-delay, 0ms) both; }
+/* chat reactions: big, clear chips on the message */
+.reaction-chip {
+  font-size: 1rem; padding: 3px 11px; line-height: 1.35;
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface));
+  border: 1.5px solid var(--accent);
+  animation: reactionPop .35s cubic-bezier(.28,1.6,.45,1) both;
+}
+.reaction-chip.mine {
+  background: color-mix(in srgb, var(--accent) 42%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+@keyframes reactionPop {
+  from { transform: scale(.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+/* waiting table: centre panel must not cover the (+) buttons */
+.wait-center { width: min(340px, 58%); }
+@media (max-width: 640px) {
+  .wait-seat { width: 92px; }
+  .wait-center { width: min(300px, 56%); padding: 10px; }
+}
+/* short screens: slimmer bars and no card fans, so the played cards
+   still fit inside the (shorter) table without overlap */
+@media (max-height: 700px) {
+  :root { --card-w: clamp(38px, min(14vw, 7.4svh), 56px); }
+  body.playing .scoreboard { height: 60px; }
+  body.playing .action-bar { height: 50px; min-height: 50px; }
+  .mini-fan { display: none; }
+  .turn-banner { bottom: 46px; }
+}
