@@ -534,11 +534,34 @@
     $('resultOverlay').classList.remove('hidden');
   }
 
+  /* রং খোলার মুহূর্ত: the hidden trump card grows big in the middle of
+     the screen, slowly, so everyone clearly sees which suit opened,
+     then it fades away and play continues. Fires from the shared
+     'reveal' event, so online every player's screen shows it. */
+  var trumpRevealTimer = null;
+  function showTrumpReveal(ev) {
+    var box = $('trumpReveal');
+    if (!box) return;
+    var card = ev.card || { suit: ev.suit, rank: 14 };
+    box.innerHTML = '<div class="trump-reveal-inner">' + cardFace(card) +
+      '<div class="trump-reveal-caption">🤫 রং খুলে গেল! রং হলো ' +
+      E.SUIT_SYMBOL[ev.suit] + ' ' + E.SUIT_BN[ev.suit] + '</div></div>';
+    box.classList.remove('hidden');
+    box.classList.remove('show');
+    void box.offsetWidth; // restart the animation
+    box.classList.add('show');
+    clearTimeout(trumpRevealTimer);
+    trumpRevealTimer = setTimeout(function () {
+      box.classList.add('hidden');
+      box.classList.remove('show');
+    }, 2450);
+  }
+
   function handleEvents(events, snap) {
     (events || []).forEach(function (ev) {
       if (ev.type === 'reveal') {
         Fx.sounds.reveal();
-        toast('🤫 রং খুলে গেল! রং হলো ' + E.SUIT_SYMBOL[ev.suit] + ' ' + E.SUIT_BN[ev.suit], 3600);
+        showTrumpReveal(ev);
         Fx.burstAt($('centerArea'));
       } else if (ev.type === 'trickWon') {
         Fx.sounds.trick();
@@ -670,7 +693,7 @@
     local.driver.poke();
   }
   $('startSoloBtn').addEventListener('click', function () {
-    var botNames = ['কম্পিউটার রফিক', 'কম্পিউটার সুমন', 'কম্পিউটার তানিয়া'];
+    var botNames = ['রফিক', 'সুমন', 'তানিয়া'];
     startLocal('solo', [myName()].concat(botNames), soloDifficulty);
   });
   $('startPassBtn').addEventListener('click', function () {
@@ -880,7 +903,7 @@
   window.SDBotDelay = botThinkDelay;
   window.SDAnim = ANIM;
   window.SD = {
-    $, bn, esc, toast, showScreen, myName, render, handleEvents,
+    $, bn, esc, toast, showScreen, myName, render, handleEvents, showTrumpReveal,
     setActionHandler, createDriver, stopLocal,
     getHostDifficulty: function () { return hostDifficulty; },
     setHostDifficulty: function (d) {

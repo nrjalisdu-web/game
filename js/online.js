@@ -19,7 +19,7 @@
              to: function (clientId) { return base + 'to/' + clientId; } };
   }
   var CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  var BOT_NAMES = ['বট রফিক', 'বট সুমন', 'বট তানিয়া', 'বট মিতা'];
+  var BOT_NAMES = ['রফিক', 'সুমন', 'তানিয়া', 'মিতা'];
 
   var net = null;
   var searching = false;
@@ -756,7 +756,7 @@
           '" aria-label="বন্ধুকে এই স্লটে ডাকো" title="বন্ধুকে এই স্লটে ডাকো">＋</button>';
         label = 'খালি স্লট'; sub = '＋ চাপ দাও';
       } else if (s.kind === 'bot') {
-        label = '🤖 ' + esc(s.name); sub = 'বট বসানো আছে';
+        label = esc(s.name); sub = 'বট বসানো আছে';
         inner = isHost
           ? '<button type="button" class="bot-remove" data-clearbot="' + seat +
             '" aria-label="বট সরাও" title="বট সরিয়ে স্লট খালি করো">✕</button>'
@@ -834,7 +834,7 @@
           '" aria-label="এই স্লটে বন্ধু ডাকো বা বট বসাও" title="বন্ধুকে লিংক শেয়ার করুন / বট দিয়ে খেলুন">＋</button>';
         label = 'খালি স্লট'; sub = '＋ চাপ দাও';
       } else if (s.kind === 'bot') {
-        label = '🤖 ' + esc(s.name); sub = 'বট বসানো আছে';
+        label = esc(s.name); sub = 'বট বসানো আছে';
         inner = isHost
           ? '<button type="button" class="bot-remove" data-clearbot="' + seat +
             '" aria-label="বট সরাও" title="বট সরিয়ে স্লট খালি করো">✕</button>'
