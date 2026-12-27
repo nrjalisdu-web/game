@@ -300,16 +300,41 @@ html[data-theme="day"] .trump-info { background: rgba(20,83,45,.75); }
   border: 2.5px solid #fff; box-shadow: 0 12px 26px rgba(0,0,0,.5);
   display: flex; align-items: center; justify-content: center; color: #fff; font-size: 1.3rem;
 }
-.played-card { position: absolute; transform: translate(-50%, -50%); animation: playIn .65s cubic-bezier(.2,1.15,.3,1) both; z-index: 4; }
-.played-card[data-pos="bottom"] { left: 50%; top: 66%; --tilt: -3deg; }
-.played-card[data-pos="top"] { left: 50%; top: 34%; --tilt: 3deg; }
-.played-card[data-pos="left"] { left: 35%; top: 50%; --tilt: -7deg; }
-.played-card[data-pos="right"] { left: 65%; top: 50%; --tilt: 7deg; }
+.played-card { position: absolute; transform: translate(-50%, -50%) rotate(var(--tilt, 0deg)); z-index: 4; }
+/* New card sweeps slowly in from its player's seat (850ms, ease-out). */
+.played-card.just-played { animation: playIn .85s cubic-bezier(.16,.84,.3,1) both; }
+.played-card[data-pos="bottom"] { left: 50%; top: 66%; --tilt: -3deg; --from-x: 0px; --from-y: 30dvh; }
+.played-card[data-pos="top"] { left: 50%; top: 34%; --tilt: 3deg; --from-x: 0px; --from-y: -30dvh; }
+.played-card[data-pos="left"] { left: 35%; top: 50%; --tilt: -7deg; --from-x: -34vw; --from-y: 0px; }
+.played-card[data-pos="right"] { left: 65%; top: 50%; --tilt: 7deg; --from-x: 34vw; --from-y: 0px; }
 @keyframes playIn {
-  from { opacity: 0; transform: translate(-50%, -90%) rotateX(70deg) scale(.7); }
-  to { opacity: 1; transform: translate(-50%, -50%) rotate(var(--tilt, 0deg)); }
+  from { opacity: 0;
+    transform: translate(calc(-50% + var(--from-x, 0px)), calc(-50% + var(--from-y, 0px)))
+      rotate(calc(var(--tilt, 0deg) * 2.2)) scale(.78); }
+  55% { opacity: 1; }
+  to { opacity: 1; transform: translate(-50%, -50%) rotate(var(--tilt, 0deg)) scale(1); }
 }
 .played-card.winner .card-face { box-shadow: var(--glow), 0 16px 34px rgba(0,0,0,.5); border-color: var(--accent); }
+/* Trick collection: after a pause to see the winner, all four cards
+   sweep slowly toward the winner's seat (900ms, staggered). */
+.played-card.collecting {
+  animation: collectToWinner .9s cubic-bezier(.45,.05,.35,1) var(--collect-delay, 1000ms) both;
+}
+.played-card.collect-to-bottom { --collect-x: 0px; --collect-y: 34dvh; }
+.played-card.collect-to-top { --collect-x: 0px; --collect-y: -34dvh; }
+.played-card.collect-to-left { --collect-x: -38vw; --collect-y: 0px; }
+.played-card.collect-to-right { --collect-x: 38vw; --collect-y: 0px; }
+/* The last card first sweeps in, then joins the collection sweep. */
+.played-card.just-played.collecting {
+  animation: playIn .85s cubic-bezier(.16,.84,.3,1) both,
+    collectToWinner .9s cubic-bezier(.45,.05,.35,1) var(--collect-delay, 1000ms) both;
+}
+@keyframes collectToWinner {
+  from { opacity: 1; transform: translate(-50%, -50%) rotate(var(--tilt, 0deg)) scale(1); }
+  to { opacity: .12;
+    transform: translate(calc(-50% + var(--collect-x, 0px)), calc(-50% + var(--collect-y, 0px)))
+      rotate(calc(var(--tilt, 0deg) * 2)) scale(.55); }
+}
 .turn-banner {
   position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%);
   background: rgba(0,0,0,.45); color: #fff; padding: 5px 18px; border-radius: 999px;
@@ -573,7 +598,13 @@ body.playing .bid-btn { width: 50px; height: 50px; font-size: 1.3rem; }
 .hand-area, .hand-card { touch-action: none; }
 .hand-card.dragging { z-index: 30; transition: none !important; filter: drop-shadow(0 22px 26px rgba(0,0,0,.5)); }
 .hand-card.snapback { transition: transform .4s cubic-bezier(.2,1.4,.4,1); }
-.hand-card.flying { z-index: 31; transition: transform .45s cubic-bezier(.3,.7,.4,1), opacity .45s ease; }
+.hand-card.flying { z-index: 31; transition: transform .8s cubic-bezier(.16,.84,.3,1), opacity .8s ease; }
+/* Cards dealt into the hand slide in one by one, slowly. */
+.hand-card.deal-in { animation: dealIn .6s cubic-bezier(.16,.84,.3,1) var(--deal-delay, 0ms) both; }
+@keyframes dealIn {
+  from { opacity: 0; transform: translateY(-46px) rotate(-7deg) scale(.82); }
+  to { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); }
+}
 .hand-card.shake { animation: cardShake .42s ease; }
 @keyframes cardShake {
   0%,100% { transform: translateX(0); }
@@ -748,3 +779,57 @@ body.playing main {
 
 .chat-fab.has-unread{animation:chatPulse 1s ease-in-out infinite}
 @keyframes chatPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+
+/* ===== logo + chat panel above topbar (back button never hidden) ===== */
+.brand{display:flex;align-items:center;gap:8px}
+.brand-logo{width:34px;height:34px;border-radius:9px;flex:none;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.chat-fab{z-index:110}
+.chat-backdrop{z-index:120}
+.chat-panel{z-index:130;top:0;height:100dvh;max-height:100dvh}
+.chat-head{padding-top:calc(10px + env(safe-area-inset-top));background:var(--chat-bg);position:relative;z-index:2;flex:none}
+.chat-back-btn{position:relative;z-index:3}
+@media(max-width:480px){.chat-panel{width:100vw}.brand-logo{width:30px;height:30px}}
+
+/* ===== compact score bar: blue/red team badge + tricks/bid/points ===== */
+.score-chip { display: flex; align-items: center; gap: 8px; text-align: left; }
+.team-badge {
+  flex: none; width: 34px; height: 34px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 1.05rem; line-height: 1;
+  border: 2px solid rgba(255,255,255,.75);
+  box-shadow: 0 4px 12px rgba(0,0,0,.35), inset 0 -4px 8px rgba(0,0,0,.25);
+}
+.team-badge.blue { background: radial-gradient(circle at 32% 28%, #60a5fa, #1d4ed8 72%); }
+.team-badge.red { background: radial-gradient(circle at 32% 28%, #f87171, #b91c1c 72%); }
+.score-stats { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.score-stats .stat { font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.score-stats .stat b { font-size: .98rem; font-weight: 800; }
+.score-stats .bid-stat { color: var(--accent); }
+.score-chip.t0 { border-top: 4px solid #2563eb; }
+.score-chip.t1 { border-top: 4px solid #dc2626; }
+.team-dot {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  margin-right: 5px; vertical-align: baseline;
+  border: 1.5px solid rgba(255,255,255,.8);
+}
+.team-dot.blue { background: #2563eb; }
+.team-dot.red { background: #dc2626; }
+/* While playing: one slim always-visible row, never truncated. */
+body.playing .scoreboard { flex-wrap: nowrap; gap: 5px; margin-bottom: 5px; }
+body.playing .score-chip {
+  flex: 1.6; min-width: 0; padding: 3px 7px; border-radius: 12px;
+  white-space: normal; overflow: visible; text-overflow: clip;
+}
+body.playing .score-chip.info {
+  flex: .8; justify-content: center; text-align: center;
+  font-size: .85rem; font-weight: 800; white-space: nowrap;
+}
+body.playing .team-badge { width: 30px; height: 30px; font-size: .95rem; }
+body.playing .score-stats .stat { font-size: .76rem; }
+body.playing .score-stats .stat b { font-size: .92rem; }
+@media (max-width: 420px) {
+  body.playing .team-badge { width: 26px; height: 26px; font-size: .85rem; }
+  body.playing .score-chip { padding: 3px 5px; gap: 5px; }
+  body.playing .score-stats .stat { font-size: .72rem; }
+  body.playing .score-stats .stat b { font-size: .88rem; }
+}

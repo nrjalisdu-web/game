@@ -127,6 +127,11 @@
       '<div class="corner br">' + label + '<small>' + sym + '</small></div></div>';
   }
   var POS = ['bottom', 'right', 'top', 'left'];
+  /* Card animation timing: slow, clear sweeps (see style.css). */
+  var ANIM = { cardFlyMs: 850, collectDelayMs: 1000, collectMs: 900,
+               trickPauseMs: 3000 };
+  var seenPlayIds = {}, seenPlayHand = -1, lastCenterKey = '', lastOwnFlyAt = 0;
+  var dealtHandNo = -1, dealtHandLen = 0;
   function relPos(seat, viewer) { return POS[(seat - viewer + 4) % 4]; }
 
   /* ---------- snapshot rendering ---------- */
@@ -170,18 +175,26 @@
     opts = opts || {};
     var viewer = snap.viewerSeat == null ? 0 : snap.viewerSeat;
     soundForSnap(snap, viewer, opts);
-    /* scoreboard */
+    /* scoreboard: compact team badges (blue / red) with tricks, bid and
+       points — no long names here, so nothing is cut off on mobile.
+       Names live at the seats, with a matching team-colour dot. */
     var info = 'হাত ' + bn(snap.handNumber);
-    if (snap.bid) {
-      info += ' · ডাক ' + bn(snap.bid) + ' (' + esc(snap.players[snap.bidder].name) + ')';
-    } else if (snap.currentBid) {
-      info += ' · ডাক উঠেছে ' + bn(snap.currentBid.amount);
-    }
     $('scoreboard').innerHTML =
       [0, 1].map(function (team) {
-        return '<div class="score-chip t' + team + '">' + esc(teamNames(snap, team)) +
-          '<span class="pts">' + bn(snap.scores[team]) + '</span>' +
-          '<small> পিঠ ' + bn(snap.teamTricks[team]) + '</small></div>';
+        var bidAmt = null;
+        if (snap.bid && E.teamOf(snap.bidder) === team) bidAmt = snap.bid;
+        else if (!snap.bid && snap.currentBid &&
+                 E.teamOf(snap.currentBid.seat) === team) bidAmt = snap.currentBid.amount;
+        return '<div class="score-chip t' + team + '" title="' +
+          esc(teamNames(snap, team)) + '">' +
+          '<span class="team-badge ' + (team === 0 ? 'blue' : 'red') + '">' +
+          (team === 0 ? '♠' : '♥') + '</span>' +
+          '<span class="score-stats">' +
+          '<span class="stat">পিঠ <b>' + bn(snap.teamTricks[team]) + '</b></span>' +
+          (bidAmt != null
+            ? '<span class="stat bid-stat">ডাক <b>' + bn(bidAmt) + '</b></span>' : '') +
+          '<span class="stat">পয়েন্ট <b>' + bn(snap.scores[team]) + '</b></span>' +
+          '</span></div>';
       }).join('') +
       '<div class="score-chip info">' + info + '</div>';
 
@@ -221,6 +234,7 @@
       }
       el.innerHTML =
         '<span class="name-plate' + (snap.turn === p.seat ? ' turn' : '') + '">' +
+        '<span class="team-dot ' + (E.teamOf(p.seat) === 0 ? 'blue' : 'red') + '"></span>' +
         esc(p.name) + badges +
         '<span class="sub">পিঠ ' + bn(snap.tricksBySeat[p.seat]) +
         (bidNote ? ' · ' + bidNote : '') + '</span></span>' + fan + replace;
@@ -245,13 +259,31 @@
     var trickPlays = snap.phase === 'trickEnd' && snap.lastTrick
       ? snap.lastTrick.plays : snap.currentTrick;
     var winnerSeat = snap.phase === 'trickEnd' && snap.lastTrick ? snap.lastTrick.winner : -1;
-    trickPlays.forEach(function (play) {
-      center += '<div class="played-card' + (play.seat === winnerSeat ? ' winner' : '') +
-        '" data-pos="' + relPos(play.seat, viewer) + '">' + cardFace(play.card) + '</div>';
+    if (seenPlayHand !== snap.handNumber) { seenPlayIds = {}; seenPlayHand = snap.handNumber; }
+    trickPlays.forEach(function (play, i) {
+      var isNew = !seenPlayIds[play.card.id];
+      seenPlayIds[play.card.id] = true;
+      /* Own card already swept up from the hand; don't sweep it twice. */
+      if (play.seat === viewer && Date.now() - lastOwnFlyAt < 1600) isNew = false;
+      var cls = 'played-card' + (play.seat === winnerSeat ? ' winner' : '') +
+        (isNew ? ' just-played' : '') +
+        (winnerSeat >= 0 ? ' collecting collect-to-' + relPos(winnerSeat, viewer) : '');
+      center += '<div class="' + cls + '" data-pos="' + relPos(play.seat, viewer) +
+        '" style="--collect-delay:' + (ANIM.collectDelayMs + i * 90) + 'ms">' +
+        cardFace(play.card) + '</div>';
     });
     var banner = turnBanner(snap, viewer);
     if (banner) center += '<div class="turn-banner">' + banner + '</div>';
-    $('centerArea').innerHTML = center;
+    /* Only rebuild the center when it actually changed, so running
+       sweep/collect animations are not restarted by re-renders. */
+    var centerKey = snap.handNumber + '|' + snap.phase + '|' + viewer + '|' +
+      trickPlays.map(function (x) { return x.seat + ':' + x.card.id; }).join(',') +
+      '|' + winnerSeat + '|' + (snap.trumpRevealed ? snap.trumpSuit : '') +
+      '|' + banner;
+    if (centerKey !== lastCenterKey) {
+      lastCenterKey = centerKey;
+      $('centerArea').innerHTML = center;
+    }
 
     /* action bar */
     renderActionBar(snap, viewer, opts);
@@ -326,11 +358,20 @@
     (snap.yourLegalCards || []).forEach(function (id) { legal[id] = true; });
     var selectingTrump = snap.phase === 'trump' && snap.bidder === viewer;
     var myTurn = snap.phase === 'playing' && snap.turn === viewer;
+    /* Deal animation only when cards are dealt (new hand, or 5 -> 13),
+       never when a card is played and the hand shrinks. */
+    var dealing = hand.length > 0 &&
+      (snap.handNumber !== dealtHandNo || hand.length > dealtHandLen);
+    if (dealing) { dealtHandNo = snap.handNumber; dealtHandLen = hand.length; }
+    else if (snap.handNumber === dealtHandNo) dealtHandLen = Math.max(dealtHandLen, hand.length);
+    var dealIdx = 0;
     function cardBtn(card) {
-      var cls = 'hand-card';
+      var cls = 'hand-card' + (dealing ? ' deal-in' : '');
+      var dealStyle = dealing
+        ? ' style="--deal-delay:' + ((dealIdx++) * 55) + 'ms"' : '';
       if (selectingTrump) cls += ' selectable';
       else if (myTurn) cls += legal[card.id] ? ' legal' : ' illegal';
-      return '<button class="' + cls + '" data-card="' + card.id +
+      return '<button class="' + cls + '"' + dealStyle + ' data-card="' + card.id +
         '" aria-label="' + E.SUIT_BN[card.suit] + ' ' + rankLabel(card.rank) + '">' +
         cardFace(card) + '</button>';
     }
@@ -373,6 +414,8 @@
       act({ kind: 'play', cardId: id });
     }
     function flyAndPlay() {
+      if (btn.dataset.flying) return; // already sweeping to the table
+      btn.dataset.flying = '1';
       var cardRect = btn.getBoundingClientRect();
       var center = $('centerArea').getBoundingClientRect();
       var dx = (center.left + center.width / 2) - (cardRect.left + cardRect.width / 2);
@@ -380,7 +423,8 @@
       btn.classList.remove('dragging');
       btn.classList.add('flying');
       btn.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(1.04) rotate(-3deg)';
-      setTimeout(play, 340); // matches the slower .45s fly animation
+      lastOwnFlyAt = Date.now();
+      setTimeout(play, 720); // card sweeps slowly to the table (.8s fly)
     }
     btn.addEventListener('dblclick', function (ev) {
       ev.preventDefault();
@@ -525,7 +569,7 @@
           var events = E.continueAfterTrick(state);
           cfg.onUpdate(events);
           poke();
-        }, 2400); // let everyone see who won the trick before the next
+        }, ANIM.trickPauseMs); // last card lands, then trick sweeps to winner
         return;
       }
       if (state.phase === 'handEnd' || state.phase === 'matchEnd') return;
@@ -834,6 +878,7 @@
   /* shared API for online.js */
   window.SDGesture = { shouldPlaySwipe: shouldPlaySwipe };
   window.SDBotDelay = botThinkDelay;
+  window.SDAnim = ANIM;
   window.SD = {
     $, bn, esc, toast, showScreen, myName, render, handleEvents,
     setActionHandler, createDriver, stopLocal,
