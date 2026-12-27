@@ -18,11 +18,27 @@
 </script>
 </head>
 <body>
+<!-- splash (max 1s) -->
+<div id="splash" class="splash" aria-hidden="true">
+  <div class="splash-cards">
+    <span class="mini-card red" style="--r:-14deg">A♥</span>
+    <span class="mini-card" style="--r:-5deg">K♠</span>
+    <span class="mini-card red" style="--r:5deg">Q♦</span>
+    <span class="mini-card" style="--r:14deg">J♣</span>
+  </div>
+  <div class="splash-title">সাতের ডাক</div>
+  <div class="splash-credit">Created by GM Naimur Rahman</div>
+</div>
+<script>
+  // splash hides within 1 second no matter what
+  setTimeout(function(){var el=document.getElementById('splash');if(el){el.classList.add('splash-hide');setTimeout(function(){el.remove();},260);}},740);
+</script>
 <header class="topbar">
   <div class="brand">🂡 সাতের ডাক</div>
   <div class="top-actions">
     <button id="themeBtn" class="icon-btn" title="দিন / রাত">🌙</button>
     <button id="soundBtn" class="icon-btn" title="শব্দ চালু/বন্ধ">🔊</button>
+    <button id="musicBtn" class="icon-btn" title="ব্যাকগ্রাউন্ডে গান বাজাও">🎵</button>
     <button id="rulesBtn" class="icon-btn" title="নিয়ম">নিয়ম</button>
     <button id="homeBtn" class="icon-btn hidden" title="হোম">হোম</button>
   </div>
@@ -119,7 +135,7 @@
   <!-- ===== LOBBY ===== -->
   <section id="lobbyScreen" class="screen hidden">
     <h2 class="screen-title">রুমে কে কোথায় বসবে?</h2>
-    <p class="hint center">খালি স্লটে চাপ দিয়ে বসো। খেলা শুরুর আগে স্লট বদলানো যাবে। মুখোমুখি দুজন এক দল।</p>
+    <p class="hint center">খালি স্লটের ＋ বোতামে বট বসাতে পারবে, বা লিংক পাঠিয়ে বন্ধুকে ওই স্লটেই ডাকতে পারবে। নিজের নামটা টেনে (ড্র্যাগ করে) খালি স্লটে নিলেই সিট বদলে যাবে — শুধু খেলা শুরুর আগে। মুখোমুখি দুজন এক দল।</p>
     <div id="lobbyTable" class="lobby-table"></div>
     <div class="panel lobby-panel">
       <div class="room-line">
@@ -215,6 +231,35 @@
   </div>
 </div>
 
+<div id="slotMenu" class="slot-menu hidden" role="dialog" aria-label="খালি স্লটের অপশন">
+  <div class="slot-menu-card">
+    <strong id="slotMenuTitle">খালি স্লট</strong>
+    <button id="slotBotBtn" class="btn primary big">🤖 Set a bot — বট বসাও</button>
+    <button id="slotShareBtn" class="btn big">🔗 লিংক শেয়ার করে বন্ধুকে ডাকো</button>
+    <button id="slotCancelBtn" class="btn">বাতিল</button>
+  </div>
+</div>
+<!-- background music (YouTube link) -->
+<div id="musicPanel" class="music-panel music-closed" role="dialog" aria-label="ব্যাকগ্রাউন্ড গান">
+  <div class="music-head">
+    <strong>🎵 ব্যাকগ্রাউন্ডে গান</strong>
+    <button id="musicCloseBtn" class="icon-btn" title="বন্ধ করো">✕</button>
+  </div>
+  <label class="field">YouTube গানের লিংক পেস্ট করো
+    <input id="musicLinkInput" type="url" inputmode="url" placeholder="যেমন: https://youtu.be/…" autocomplete="off">
+  </label>
+  <div id="ytPlayerWrap" class="yt-player-wrap hidden"><div id="ytPlayer"></div></div>
+  <div class="music-row">
+    <button id="musicToggleBtn" class="btn primary">▶️ গান চালু করো</button>
+  </div>
+  <label class="music-vol">🔉 আওয়াজ
+    <input id="musicVolume" type="range" min="0" max="100" step="1" value="28">
+    🔊
+  </label>
+  <p id="musicStatus" class="music-status"></p>
+  <p class="hint music-hint">গানটা আস্তে আস্তে লুপ হয়ে বাজতে থাকবে, প্যানেল বন্ধ করলেও। খেলার সাউন্ড ইফেক্ট আগের মতোই থাকবে।</p>
+</div>
+
 <div id="toast" class="toast hidden"></div>
 
 <script src="js/vendor/mqtt.min.js"></script>
@@ -225,5 +270,6 @@
 <script src="js/chat.js"></script>
 <script src="js/app.js"></script>
 <script src="js/online.js"></script>
+<script src="js/music.js"></script>
 </body>
 </html>

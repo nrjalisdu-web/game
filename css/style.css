@@ -564,3 +564,86 @@ body.playing .bid-btn { width: 50px; height: 50px; font-size: 1.3rem; }
   70% { transform: translateX(-6px); }
   88% { transform: translateX(4px); }
 }
+
+/* ===== splash screen (<=1s) ===== */
+.splash{position:fixed;inset:0;z-index:200;background:var(--bg);background-attachment:fixed;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+ transition:opacity .25s ease}
+.splash-hide{opacity:0;pointer-events:none}
+.splash-cards{display:flex;gap:5px;perspective:600px}
+.splash-cards .mini-card{animation:splashBounce .62s cubic-bezier(.28,1.6,.45,1) both}
+.splash-cards .mini-card:nth-child(2){animation-delay:.07s}
+.splash-cards .mini-card:nth-child(3){animation-delay:.14s}
+.splash-cards .mini-card:nth-child(4){animation-delay:.21s}
+@keyframes splashBounce{
+ 0%{transform:translateY(46px) rotate(var(--r)) scale(.7);opacity:0}
+ 55%{transform:translateY(-16px) rotate(var(--r)) scale(1.06);opacity:1}
+ 75%{transform:translateY(5px) rotate(var(--r))}
+ 100%{transform:translateY(0) rotate(var(--r));opacity:1}}
+.splash-title{font-family:var(--font-display);font-weight:800;line-height:1.05;
+ font-size:clamp(2.6rem,11vw,4.6rem);text-shadow:0 4px 24px rgba(0,0,0,.25);
+ animation:splashTitle .6s cubic-bezier(.28,1.5,.45,1) .08s both}
+@keyframes splashTitle{from{opacity:0;transform:translateY(22px) scale(.92)}to{opacity:1;transform:none}}
+.splash-credit{color:var(--muted);font-weight:600;letter-spacing:.3px;
+ animation:splashTitle .6s ease .22s both}
+/* ===== lobby invite + drag ===== */
+.lobby-seat .plus-btn{display:flex;align-items:center;justify-content:center;margin:0 auto 4px;
+ width:40px;height:40px;border-radius:50%;border:2px dashed var(--accent);
+ background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);
+ font-size:1.5rem;font-weight:800;line-height:1;transition:transform .15s ease,background .2s ease}
+.lobby-seat .plus-btn:hover{transform:scale(1.14);background:color-mix(in srgb,var(--accent) 32%,transparent)}
+.lobby-seat.empty-seat{border-style:dashed;opacity:.96}
+.lobby-seat.me{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.lobby-seat.me:active{cursor:grabbing}
+.lobby-seat.dragging{z-index:20;transition:none!important;box-shadow:var(--glow),0 18px 34px rgba(0,0,0,.45);opacity:.95}
+.lobby-seat.drop-target{border-color:var(--accent)!important;box-shadow:var(--glow)}
+.lobby-seat .drag-hint{display:block;font-size:.68rem;color:var(--muted);font-weight:600;margin-top:2px}
+
+/* slot (+) menu */
+.slot-menu{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-end;justify-content:center;
+ background:rgba(2,20,10,.55);backdrop-filter:blur(4px);animation:fadeUp .25s ease both}
+.slot-menu-card{background:var(--surface-strong);color:var(--text);border:1px solid var(--border);
+ border-radius:22px 22px 0 0;padding:20px;width:min(440px,100%);display:flex;flex-direction:column;gap:10px;
+ box-shadow:var(--shadow);text-align:center}
+.slot-menu-card strong{font-family:var(--font-display);font-size:1.2rem}
+@media(min-width:641px){.slot-menu{align-items:center}.slot-menu-card{border-radius:22px}}
+.lobby-seat .bot-remove{position:absolute;top:-9px;right:-9px;width:26px;height:26px;border-radius:50%;
+ border:2px solid #fff;background:var(--danger);color:#fff;font-weight:800;font-size:.85rem;line-height:1;
+ display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,.35)}
+.lobby-seat{position:absolute}
+
+/* ===== background music (YouTube) ===== */
+.music-panel{position:fixed;top:60px;right:12px;z-index:65;width:min(360px,calc(100vw - 24px));
+ max-height:calc(100dvh - 76px);overflow-y:auto;background:var(--surface-strong);color:var(--text);
+ border:1px solid var(--border);border-radius:18px;padding:16px;box-shadow:var(--shadow);
+ transition:opacity .22s ease,transform .22s ease,visibility .22s}
+/* closed = faded out only (NOT display:none) so the song keeps playing */
+.music-panel.music-closed{opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-10px)}
+.music-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.music-head strong{font-family:var(--font-display);font-size:1.15rem}
+.music-panel .field{margin:10px 0 8px}
+.music-panel .field input{font-size:.98rem;padding:11px 12px}
+.yt-player-wrap{width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;
+ background:#000;margin:8px 0 4px}
+.yt-player-wrap iframe{width:100%;height:100%;border:0;display:block}
+.music-row{display:flex;justify-content:center;margin:10px 0 4px}
+.music-row .btn{min-width:min(230px,100%)}
+.music-vol{display:flex;align-items:center;gap:10px;font-weight:600;margin:10px 2px 2px}
+.music-vol input[type=range]{flex:1;accent-color:var(--accent2);height:28px;cursor:pointer}
+.music-status{min-height:1.35em;text-align:center;font-weight:600;color:var(--accent);margin:6px 0 0}
+html[data-theme="day"] .music-status{color:#b45309}
+.music-status.music-error{color:var(--danger)}
+.music-hint{text-align:center;margin:4px 0 0;font-size:.88rem}
+#musicBtn.music-playing{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 55%,transparent);
+ animation:musicPulse 1.6s ease-in-out infinite}
+@keyframes musicPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+@media(max-width:640px){
+ .music-panel{top:56px;right:8px;left:8px;width:auto;padding:14px}
+ .top-actions{gap:6px}
+ .icon-btn{padding:7px 10px}
+}
+@media(max-width:480px){
+ .brand{font-size:1.05rem;white-space:nowrap}
+ .topbar{padding:8px 8px}
+ .icon-btn{padding:6px 8px;font-size:.88rem}
+}

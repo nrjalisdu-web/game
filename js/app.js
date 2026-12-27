@@ -502,6 +502,14 @@
     });
   }
 
+  /* bot "thinking" pause: human-like, neither too fast nor too slow */
+  function botThinkDelay(phase, rand) {
+    var r = (typeof rand === 'number') ? rand : Math.random();
+    if (phase === 'bidding') return Math.round(1000 + r * 700);   // 1000–1700ms
+    if (phase === 'trump') return Math.round(950 + r * 600);      // 950–1550ms
+    return Math.round(900 + r * 700);                             // playing: 900–1600ms
+  }
+
   /* ---------- engine driver (bots + trick pause) ---------- */
   function createDriver(cfg) {
     var timer = null, stopped = false;
@@ -534,7 +542,7 @@
           cfg.onUpdate(events);
         } catch (err) { console.error(err); }
         poke();
-      }, cfg.botDelay || 850);
+      }, cfg.botDelay || botThinkDelay(state.phase));
     }
     return {
       poke: poke,
@@ -781,6 +789,7 @@
 
   /* shared API for online.js */
   window.SDGesture = { shouldPlaySwipe: shouldPlaySwipe };
+  window.SDBotDelay = botThinkDelay;
   window.SD = {
     $, bn, esc, toast, showScreen, myName, render, handleEvents,
     setActionHandler, createDriver, stopLocal,
