@@ -1,59 +1,230 @@
 <!DOCTYPE html>
-<html lang="bn">
+<html lang="bn" data-theme="night">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>ঢাকা স্ট্রিটস 3D — ওপেন ওয়ার্ল্ড</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23dc2626'/><text x='50' y='68' font-size='52' text-anchor='middle'>🚗</text></svg>">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>সাতের ডাক — তাস খেলা</title>
+<meta name="description" content="বন্ধুদের সঙ্গে অনলাইনে সাতের ডাক তাস খেলা — লিংক শেয়ার করলেই জয়েন করে খেলা যাবে।">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Baloo+Da+2:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
-<script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+<script>
+  // theme before paint (no flash)
+  try {
+    var t = localStorage.getItem('sd-theme');
+    if (!t) t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'day' : 'night';
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) {}
 </script>
 </head>
 <body>
-<div id="hud">
-  <div id="topLeft">
-    <div id="money">৳ ৫০০</div>
-    <div id="stars">☆☆☆☆☆</div>
-    <div id="healthBar"><div id="healthFill"></div></div>
+<header class="topbar">
+  <div class="brand">🂡 সাতের ডাক</div>
+  <div class="top-actions">
+    <button id="themeBtn" class="icon-btn" title="দিন / রাত">🌙</button>
+    <button id="soundBtn" class="icon-btn" title="শব্দ চালু/বন্ধ">🔊</button>
+    <button id="rulesBtn" class="icon-btn" title="নিয়ম">নিয়ম</button>
+    <button id="homeBtn" class="icon-btn hidden" title="হোম">হোম</button>
   </div>
-  <div id="missionBox">
-    <b id="missionTitle">মিশন</b>
-    <span id="missionText">শহরে ঘুরে বেড়াও</span>
+</header>
+
+<main>
+  <!-- ===== HOME ===== -->
+  <section id="homeScreen" class="screen">
+    <div class="hero">
+      <div class="hero-cards" aria-hidden="true">
+        <span class="mini-card red" style="--r:-14deg">A♥</span>
+        <span class="mini-card" style="--r:-5deg">K♠</span>
+        <span class="mini-card red" style="--r:5deg">Q♦</span>
+        <span class="mini-card" style="--r:14deg">J♣</span>
+      </div>
+      <h1>সাতের ডাক</h1>
+      <p class="tagline">৫টা তাস দেখে ডাক দাও, রং লুকিয়ে রাখো,<br>আগে ৫২ পয়েন্ট তুললেই জয়!</p>
+    </div>
+
+    <div class="panel name-panel">
+      <label class="field">তোমার নাম লেখো <span class="hint-inline">(লগইন লাগবে না)</span>
+        <input id="playerName" type="text" maxlength="20" placeholder="যেমন: নাইমুর" autocomplete="name">
+      </label>
+      <button id="quickMatchBtn" class="btn primary huge">🔍 নতুন গেম খুঁজুন</button>
+      <p class="hint center">চাপ দিলেই অনলাইনে খোলা রুমে ঢুকে যাবে; রুম না থাকলে নতুন রুম তৈরি হয়ে যাবে, অন্যরা এসে যোগ দেবে।</p>
+      <p id="quickStatus" class="status"></p>
+      <div class="btn-row" id="quickCancelRow" style="display:none">
+        <button id="quickCancelBtn" class="btn danger">খোঁজা বাতিল করো</button>
+      </div>
+    </div>
+
+    <div class="mode-grid">
+      <button class="mode-card" id="modeOnline">
+        <span class="mode-ico">🔗</span>
+        <span class="mode-title">বন্ধুদের রুম (লিংক/কোড)</span>
+        <span class="mode-sub">নিজের রুম বানিয়ে লিংক পাঠাও, বা বন্ধুর কোড দিয়ে ঢোকো</span>
+      </button>
+      <button class="mode-card" id="modeSolo">
+        <span class="mode-ico">🤖</span>
+        <span class="mode-title">একা কম্পিউটারের সঙ্গে</span>
+        <span class="mode-sub">সহজ, মাঝারি বা কঠিন — পছন্দমতো লেভেলে খেলো</span>
+      </button>
+      <button class="mode-card" id="modePass">
+        <span class="mode-ico">📱</span>
+        <span class="mode-title">চার বন্ধু এক ফোনে</span>
+        <span class="mode-sub">পালা বদলে খেলো, পর্দা থাকবে যাতে কেউ অন্যের তাস না দেখে</span>
+      </button>
+    </div>
+
+    <!-- private room panel -->
+    <div id="onlinePanel" class="panel hidden">
+      <h2>বন্ধুদের রুম</h2>
+      <div class="btn-row">
+        <button id="createRoomBtn" class="btn primary big">নতুন রুম বানাও</button>
+      </div>
+      <div class="divider"><span>অথবা বন্ধুর রুমে ঢোকো</span></div>
+      <label class="field">রুম কোড
+        <input id="roomCodeInput" type="text" maxlength="10" placeholder="যেমন: K7P2QX9M" style="text-transform:uppercase">
+      </label>
+      <div class="btn-row">
+        <button id="joinRoomBtn" class="btn big">রুমে জয়েন করো</button>
+      </div>
+      <p id="onlineStatus" class="status"></p>
+    </div>
+
+    <!-- solo panel -->
+    <div id="soloPanel" class="panel hidden">
+      <h2>একা কম্পিউটারের সঙ্গে</h2>
+      <p class="hint">কম্পিউটার কতটা শক্ত হবে বেছে নাও:</p>
+      <div class="diff-row" id="soloDiffRow">
+        <button class="diff-btn" data-diff="easy">😊 সহজ</button>
+        <button class="diff-btn selected" data-diff="medium">🙂 মাঝারি</button>
+        <button class="diff-btn" data-diff="hard">😤 কঠিন</button>
+      </div>
+      <div class="btn-row"><button id="startSoloBtn" class="btn primary big">খেলা শুরু করো</button></div>
+    </div>
+
+    <!-- pass & play names -->
+    <div id="passPanel" class="panel hidden">
+      <h2>চারজনের নাম লেখো</h2>
+      <p class="hint">মুখোমুখি দুজন এক দল — ১ ও ৩ নম্বর এক দল, ২ ও ৪ নম্বর আরেক দল।</p>
+      <div class="name-grid">
+        <label class="field">খেলোয়াড় ১<input id="passName0" maxlength="20" value="খেলোয়াড় ১"></label>
+        <label class="field">খেলোয়াড় ২<input id="passName1" maxlength="20" value="খেলোয়াড় ২"></label>
+        <label class="field">খেলোয়াড় ৩<input id="passName2" maxlength="20" value="খেলোয়াড় ৩"></label>
+        <label class="field">খেলোয়াড় ৪<input id="passName3" maxlength="20" value="খেলোয়াড় ৪"></label>
+      </div>
+      <div class="btn-row"><button id="startPassBtn" class="btn primary big">খেলা শুরু করো</button></div>
+    </div>
+
+    <footer class="credit">This game is created by GM Naimur Rahman</footer>
+  </section>
+
+  <!-- ===== LOBBY ===== -->
+  <section id="lobbyScreen" class="screen hidden">
+    <h2 class="screen-title">রুমে কে কোথায় বসবে?</h2>
+    <p class="hint center">খালি স্লটে চাপ দিয়ে বসো। খেলা শুরুর আগে স্লট বদলানো যাবে। মুখোমুখি দুজন এক দল।</p>
+    <div id="lobbyTable" class="lobby-table"></div>
+    <div class="panel lobby-panel">
+      <div class="room-line">
+        <div>রুম কোড: <strong id="lobbyCode">—</strong></div>
+        <button id="copyLinkBtn" class="btn small primary">🔗 জয়েন লিংক কপি করো</button>
+      </div>
+      <p class="hint">এই লিংকটা বন্ধুদের পাঠিয়ে দাও। লিংক খুললেই তারা এই রুমে ঢুকে যাবে, কোনো অ্যাকাউন্ট লাগবে না।</p>
+      <p id="lobbyCount" class="status lobby-count"></p>
+      <div id="hostControls" class="hidden">
+        <p class="hint bot-fill-note">🤖 খালি স্লটে নিজে নিজেই বট বসবে — ২ জন বা ৩ জন হলেও খেলা শুরু করা যাবে, চারজনের জন্য অপেক্ষা করতে হবে না।</p>
+        <p class="hint">বটের লেভেল:</p>
+        <div class="diff-row" id="hostDiffRow">
+          <button class="diff-btn" data-diff="easy">😊 সহজ</button>
+          <button class="diff-btn selected" data-diff="medium">🙂 মাঝারি</button>
+          <button class="diff-btn" data-diff="hard">😤 কঠিন</button>
+        </div>
+        <div class="btn-row">
+          <button id="startOnlineBtn" class="btn primary big">খেলা শুরু করো</button>
+        </div>
+      </div>
+      <p id="lobbyStatus" class="status"></p>
+    </div>
+  </section>
+
+  <!-- ===== GAME ===== -->
+  <section id="gameScreen" class="screen hidden">
+    <div id="scoreboard" class="scoreboard"></div>
+    <div id="tableWrap" class="table-wrap">
+      <div class="felt">
+        <div id="seatTop" class="seat seat-top"></div>
+        <div id="seatLeft" class="seat seat-left"></div>
+        <div id="seatRight" class="seat seat-right"></div>
+        <div id="centerArea" class="center-area"></div>
+        <div id="seatBottom" class="seat seat-bottom"></div>
+      </div>
+    </div>
+    <div id="actionBar" class="action-bar"></div>
+    <div id="handArea" class="hand-area"></div>
+  </section>
+</main>
+
+<!-- chat -->
+<button id="chatFab" class="chat-fab hidden" title="চ্যাট">💬<span id="chatBadge" class="chat-badge hidden">0</span></button>
+<aside id="chatPanel" class="chat-panel hidden" aria-label="চ্যাট">
+  <div class="chat-head">
+    <strong>💬 রুমের চ্যাট</strong>
+    <button id="chatCloseBtn" class="icon-btn">✕</button>
   </div>
-  <canvas id="minimap" width="150" height="150"></canvas>
-  <div id="toast"></div>
-  <div id="speed"></div>
+  <div id="chatMessages" class="chat-messages"></div>
+  <div id="chatReplyBar" class="chat-reply-bar hidden"></div>
+  <div id="emojiPicker" class="emoji-picker hidden"></div>
+  <div class="chat-input-row">
+    <button id="emojiBtn" class="icon-btn" title="ইমোজি">😀</button>
+    <input id="chatInput" type="text" maxlength="500" placeholder="মেসেজ লেখো…">
+    <button id="chatSendBtn" class="btn primary small">পাঠাও</button>
+  </div>
+</aside>
+
+<!-- curtain for pass & play -->
+<div id="curtain" class="overlay hidden">
+  <div class="overlay-card">
+    <div class="curtain-ico">🙈</div>
+    <h2 id="curtainTitle">ফোনটা দাও</h2>
+    <p id="curtainText"></p>
+    <button id="curtainBtn" class="btn primary big">আমি তৈরি, তাস দেখাও</button>
+  </div>
 </div>
 
-<div id="startScreen">
-  <h1>ঢাকা <span>স্ট্রিটস</span> 3D</h1>
-  <p>ওপেন-ওয়ার্ল্ড শহর — হাঁটো, দৌড়াও, গাড়ি চালাও, মিশন শেষ করো।<br>
-  📱 টাচ: বাম জয়স্টিক + বাটন &nbsp;•&nbsp; ⌨️ PC: WASD, Shift দৌড়, E গাড়িতে ওঠা/নামা</p>
-  <button id="startBtn">🎮 খেলা শুরু করো</button>
-</div>
-
-<div id="touchUI">
-  <div id="joystick"><div id="stick"></div></div>
-  <div id="touchBtns">
-    <button id="btnAction">🚗<small>ওঠো</small></button>
-    <button id="btnRun">🏃<small>দৌড়</small></button>
-    <button id="btnJump">⬆️<small>লাফ</small></button>
+<!-- result / message overlay -->
+<div id="resultOverlay" class="overlay hidden">
+  <div class="overlay-card">
+    <h2 id="resultTitle"></h2>
+    <div id="resultBody"></div>
+    <div class="btn-row" id="resultButtons"></div>
   </div>
 </div>
 
-<script>
-window.addEventListener("error", function(e){
-  var b=document.getElementById("startBtn");
-  if(b && !window.__gameReady){ b.textContent="⚠️ লোড হচ্ছে না — ইন্টারনেট দেখে রিফ্রেশ করো"; }
-});
-setTimeout(function(){
-  var b=document.getElementById("startBtn");
-  if(b && !window.__gameReady && document.getElementById("startScreen").style.display!=="none"){
-    b.textContent="⏳ লোড হচ্ছে… একটু অপেক্ষা করো";
-  }
-},6000);
-</script>
-<script type="module" src="js/game.js"></script>
+<!-- rules / about -->
+<div id="rulesOverlay" class="overlay hidden">
+  <div class="overlay-card wide">
+    <h2>খেলার নিয়ম</h2>
+    <div class="rules-text">
+      <p><strong>খেলোয়াড়:</strong> চারজন, মুখোমুখি দুজন করে এক দল। জোকার বাদে ৫২টা তাস।</p>
+      <p><strong>ডাক:</strong> প্রথমে সবাইকে ৫টা করে তাস দেওয়া হয়। ওই পাঁচটা দেখেই ডাক — ৭, ৮, ৯ বা ১০। যার হাতে একই রঙের তাস বেশি, তার ডাক জোরালো। ডাক শুরু হয় যে বেঁটেছে তার পরের জন থেকে, আর যে বেঁটেছে সে ডাকে সবার শেষে। কেউ ডাক না দিলে যে বেঁটেছে তাকেই শেষে ডাকতে হবে।</p>
+      <p><strong>রং:</strong> যে ডাক জিতবে, সে নিজের পাঁচটা তাস থেকে একটা তাস গোপনে লুকিয়ে রাখবে — ওই রঙটাই রং (সবচেয়ে শক্তিশালী)। তারপর আরও ৪+৪ করে তাস দেওয়া হয়, সবার হাতে মোট ১৩টা।</p>
+      <p><strong>খেলা:</strong> প্রথম চাল দেয় ডাকদারের পরের জন। চালের রঙের তাস থাকলে সেটাই ফেলতে হবে। কারো কাছে চালের রঙ না থাকলে লুকানো রং খুলে যাবে, তখন থেকে ওই রঙই সবচেয়ে বড়, আর যার কাছে চালের রং নেই তাকে রঙের তাস থাকলে সেটাই ফেলতে হবে। টেক্কা সবচেয়ে বড়, তারপর সাহেব, বিবি, গোলাম।</p>
+      <p><strong>১০-এর ডাক:</strong> ১০ ডাকলে পার্টনার বসে থাকে, ডাকদার একা খেলে দুই প্রতিপক্ষের বিরুদ্ধে। ১০টা পিঠ তুলতে পারলে ১৩ পয়েন্ট।</p>
+      <p><strong>পয়েন্ট:</strong> ডাক পূরণ হলে ডাকদারের দল পায় যত পিঠ তুলেছে তত পয়েন্ট। প্রতিপক্ষ ৫টা বা তার বেশি পিঠ তুললে পায় ঠিক ৫ পয়েন্ট (৭টা তুললেও ৫-ই), আর ৫টার কম তুললে −৫। ডাক ভাঙলে ডাকের সমান পয়েন্ট কাটা যায়।</p>
+      <p><strong>জয়:</strong> যে দল আগে ৫২ পয়েন্ট তুলবে, তারাই ম্যাচ জিতবে।</p>
+      <p class="credit-line">This game is created by GM Naimur Rahman</p>
+    </div>
+    <div class="btn-row"><button id="closeRulesBtn" class="btn primary">বুঝেছি</button></div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="js/vendor/peerjs.min.js"></script>
+<script src="js/vendor/mqtt.min.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/effects.js"></script>
+<script src="js/matchmaking.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/app.js"></script>
+<script src="js/online.js"></script>
 </body>
 </html>
