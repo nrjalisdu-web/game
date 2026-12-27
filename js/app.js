@@ -38,6 +38,8 @@
     $('homeBtn').classList.toggle('hidden', name === 'home');
     document.body.classList.toggle('playing', name === 'game');
     if (name !== 'game') hideResult();
+    // chat button stays on the side in lobby + game, always
+    setChatVisible(name !== 'home');
   }
   function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
@@ -378,7 +380,7 @@
       btn.classList.remove('dragging');
       btn.classList.add('flying');
       btn.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(1.04) rotate(-3deg)';
-      setTimeout(play, 190);
+      setTimeout(play, 340); // matches the slower .45s fly animation
     }
     btn.addEventListener('dblclick', function (ev) {
       ev.preventDefault();
@@ -502,12 +504,12 @@
     });
   }
 
-  /* bot "thinking" pause: human-like, neither too fast nor too slow */
+  /* bot "thinking" pause: slow and human-like, with smooth animation */
   function botThinkDelay(phase, rand) {
     var r = (typeof rand === 'number') ? rand : Math.random();
-    if (phase === 'bidding') return Math.round(1000 + r * 700);   // 1000–1700ms
-    if (phase === 'trump') return Math.round(950 + r * 600);      // 950–1550ms
-    return Math.round(900 + r * 700);                             // playing: 900–1600ms
+    if (phase === 'bidding') return Math.round(1400 + r * 800);   // 1400–2200ms
+    if (phase === 'trump') return Math.round(1300 + r * 700);     // 1300–2000ms
+    return Math.round(1400 + r * 800);                            // playing: 1400–2200ms
   }
 
   /* ---------- engine driver (bots + trick pause) ---------- */
@@ -523,7 +525,7 @@
           var events = E.continueAfterTrick(state);
           cfg.onUpdate(events);
           poke();
-        }, 1600);
+        }, 2400); // let everyone see who won the trick before the next
         return;
       }
       if (state.phase === 'handEnd' || state.phase === 'matchEnd') return;
@@ -674,6 +676,7 @@
     var b = $('chatBadge');
     b.textContent = unread > 99 ? '৯৯+' : bn(unread);
     b.classList.toggle('hidden', unread === 0);
+    $('chatFab').classList.toggle('has-unread', unread > 0 && !chatOpen);
   }
   function scrollChat() {
     var box = $('chatMessages');
@@ -750,14 +753,22 @@
   function sendChat() {
     var input = $('chatInput');
     var text = Chat.sanitizeText(input.value);
-    if (!text || !chatSendFn) return;
-    chatSendFn('chat', { text: text, replyTo: replyTarget });
+    if (!text) return;
+    if (chatSendFn) {
+      chatSendFn('chat', { text: text, replyTo: replyTarget });
+    } else {
+      // local modes (solo / pass-and-play): show it right here
+      var who = (local && local.state && local.state.players[local.viewerSeat])
+        ? local.state.players[local.viewerSeat].name : myName();
+      chatIncoming(Chat.buildMessage(myChatId, who, text, replyTarget, false));
+    }
     input.value = '';
     replyTarget = null; showReplyBar();
     $('emojiPicker').classList.add('hidden');
   }
   function sendReaction(msgId, emoji) {
     if (chatSendFn) chatSendFn('reaction', { msgId: msgId, emoji: emoji });
+    else chatReaction(msgId, emoji, myChatId);
   }
   $('chatSendBtn').addEventListener('click', sendChat);
   $('chatInput').addEventListener('keydown', function (ev) {
@@ -794,6 +805,12 @@
     $, bn, esc, toast, showScreen, myName, render, handleEvents,
     setActionHandler, createDriver, stopLocal,
     getHostDifficulty: function () { return hostDifficulty; },
+    setHostDifficulty: function (d) {
+      hostDifficulty = d;
+      $('hostDiffRow').querySelectorAll('.diff-btn').forEach(function (b) {
+        b.classList.toggle('selected', b.dataset.diff === d);
+      });
+    },
     chat: {
       reset: chatReset, incoming: chatIncoming, reaction: chatReaction,
       setVisible: setChatVisible,

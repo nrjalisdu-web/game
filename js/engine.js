@@ -196,10 +196,9 @@
     var led = state.currentTrick[0].card.suit;
     var follow = hand.filter(function (c) { return c.suit === led; });
     if (follow.length) return follow;
-    if (state.trumpRevealed) {
-      var trumps = hand.filter(function (c) { return c.suit === state.trumpSuit; });
-      if (trumps.length) return trumps;
-    }
+    // No card of the led suit: the player may play ANY card they like —
+    // a trump (including the revealed hidden রং card, now back in hand)
+    // or any other card. Trump is never forced.
     return hand.slice();
   }
 

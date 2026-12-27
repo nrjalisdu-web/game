@@ -120,6 +120,7 @@
     net = null;
     SD.chat.setVisible(false);
     SD.chat.setSendFn(null);
+    if (window.SDMusic) window.SDMusic.setRoomHook(null);
   }
   function leaveRoom(goHome) {
     cleanup();
@@ -137,6 +138,44 @@
       }
     } catch (e) {}
   });
+
+  /* ---------- room music sync ----------
+     Whoever plays a YouTube song, it plays on everyone's phone.
+     Host stores the current song and relays it to all; guests send
+     their play/stop up to the host. Each device can stop locally. */
+  function validVideoId(id) {
+    return typeof id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+  }
+  function wireMusicHook() {
+    if (!window.SDMusic) return;
+    window.SDMusic.setRoomHook(function (state) {
+      if (!net) return;
+      var videoId = validVideoId(state && state.videoId);
+      if (state && state.playing && !videoId) return;
+      if (net.role === 'host') {
+        net.music = state.playing
+          ? { videoId: videoId, playing: true, by: net.seats[net.mySeat].name, byId: net.myId }
+          : null;
+        broadcastAll({ t: 'music', music: net.music ||
+          { videoId: videoId, playing: false, by: net.seats[net.mySeat].name, byId: net.myId } });
+      } else {
+        sendUp({ t: 'music', videoId: videoId, playing: !!state.playing });
+      }
+    });
+  }
+  function relayMusic(fromId, seatIdx, msg) {
+    var videoId = validVideoId(msg.videoId);
+    if (msg.playing && !videoId) return;
+    var by = net.seats[seatIdx] ? net.seats[seatIdx].name : 'বন্ধু';
+    net.music = msg.playing
+      ? { videoId: videoId, playing: true, by: by, byId: fromId } : null;
+    broadcastAll({ t: 'music', music: net.music ||
+      { videoId: videoId, playing: false, by: by, byId: fromId } });
+    if (fromId !== net.myId && window.SDMusic) {
+      window.SDMusic.applyRemote(net.music ||
+        { videoId: videoId, playing: false, by: by });
+    }
+  }
 
   /* ================= HOST ================= */
   function publishPresence() {
@@ -187,8 +226,8 @@
           net = {
             role: 'host', bus: bus, myId: myId, code: code, topics: tp,
             isPublic: !!isPublic, seats: emptySeats(), engine: null,
-            driver: null, started: false, mySeat: 0,
-            chatStore: Chat.createStore(), announcer: null,
+            driver: null, started: false, atTable: false, mySeat: 0,
+            chatStore: Chat.createStore(), announcer: null, music: null,
             countdown: null, countdownTimer: null,
             heartbeatTimer: null, watchdogTimer: null
           };
@@ -206,6 +245,7 @@
           net.watchdogTimer = setInterval(hostWatchdog, 3000);
           SD.chat.reset(myId);
           SD.chat.setSendFn(hostChatSend);
+          wireMusicHook();
           SD.chat.setVisible(true);
           SD.setActionHandler(hostAction);
           $('hostControls').classList.remove('hidden');
@@ -252,7 +292,7 @@
         net.seats[existing].lastSeen = Date.now();
         if (net.engine) net.engine.players[existing].connected = true;
         sendTo(fromId, { t: 'welcome', yourId: fromId, code: net.code,
-                         chatHistory: net.chatStore.messages });
+                         chatHistory: net.chatStore.messages, music: net.music });
         broadcastLobby();
         if (net.started) sendStateTo(fromId, existing, []);
         return;
@@ -269,7 +309,7 @@
                           host: false, connected: true, lastSeen: Date.now() };
       if (net.engine) net.engine.players[seat].connected = true;
       sendTo(fromId, { t: 'welcome', yourId: fromId, code: net.code,
-                       chatHistory: net.chatStore.messages });
+                       chatHistory: net.chatStore.messages, music: net.music });
       systemChat(name + ' রুমে যোগ দিল 👋');
       broadcastLobby();
       if (net.started) sendStateTo(fromId, seat, []);
@@ -297,16 +337,17 @@
                                host: false, connected: false, lastSeen: 0 };
         broadcastLobby();
       }
-    } else if (msg.t === 'setbot') {
-      setBotSeat(msg.seat, true);
-    } else if (msg.t === 'clearbot') {
-      setBotSeat(msg.seat, false);
+    } else if (msg.t === 'setbot' || msg.t === 'clearbot') {
+      // Only the host seats/removes bots (locally); guests cannot.
+      return;
     } else if (msg.t === 'action') {
       applyGameAction(seatIdx, msg.action);
     } else if (msg.t === 'chat') {
-      relayChat(fromId, net.seats[seatIdx].name, msg.text, msg.replyToId);
+      relayChat(fromId, net.seats[seatIdx].name, msg.text, msg.replyToId, msg.replyTo);
     } else if (msg.t === 'reaction') {
       relayReaction(fromId, msg.msgId, msg.emoji);
+    } else if (msg.t === 'music') {
+      relayMusic(fromId, seatIdx, msg);
     }
   }
   function onGuestLeave(clientId) {
@@ -357,46 +398,53 @@
     net.seats.forEach(function (s, seat) {
       if (s.kind === 'human' && !s.host && s.clientId) {
         sendTo(s.clientId, { t: 'lobby', code: net.code, seats: publicSeats(),
-          yourSeat: seat, isPublic: net.isPublic, countdown: net.countdown });
+          yourSeat: seat, isPublic: net.isPublic, countdown: net.countdown,
+          atTable: !!net.atTable });
       }
     });
-    renderLobby(net.seats, net.mySeat, true);
+    if (net.atTable && !net.started) renderWaiting(net.seats, net.mySeat, true);
+    else renderLobby(net.seats, net.mySeat, true);
     if (net.announcer) net.announcer.update();
   }
   function maybeAutoStart() {
-    if (!net || !net.isPublic || net.started) return;
-    if (freeSeatCount(net.seats) === 0 && !net.countdownTimer) {
-      net.countdown = 5;
-      broadcastLobby();
-      net.countdownTimer = setInterval(function () {
-        if (!net || net.started) { cancelCountdown(); return; }
-        net.countdown--;
-        if (net.countdown <= 0) {
-          cancelCountdown();
-          startOnlineGame();
-        } else broadcastLobby();
-      }, 1000);
-    }
+    // No auto-start and no auto bots: the host enters the table, seats
+    // bots manually / invites friends there, then deals when full.
+    cancelCountdown();
   }
   function cancelCountdown() {
     if (net && net.countdownTimer) clearInterval(net.countdownTimer);
     if (net) { net.countdownTimer = null; net.countdown = null; }
   }
 
+  // "খেলা শুরু করো" in the lobby: the host enters the table right away,
+  // even with empty slots. Empty slots keep their (+) menu on the table
+  // (share invite link / seat a bot manually) until the cards are dealt.
+  function enterTable() {
+    if (!net || net.role !== 'host' || net.started) return false;
+    net.atTable = true;
+    broadcastLobby(); // guests follow onto the table; host renders waiting
+    return true;
+  }
+  function emptySlotIndexes() {
+    var idx = [];
+    net.seats.forEach(function (s, i) { if (s.kind === 'empty') idx.push(i); });
+    return idx;
+  }
+  function emptySlotMessage(emptyIdx) {
+    return 'এখনো ' + emptyIdx.map(function (i) { return bn(i + 1) + ' নম্বর'; }).join(', ') +
+      ' স্লট খালি আছে। খালি স্লটের ＋ চেপে “বট দিয়ে খেলুন” বেছে বট বসাও, ' +
+      'অথবা “বন্ধুকে লিংক শেয়ার করুন” দিয়ে বন্ধুকে ডাকো। চারটা স্লট ভরলেই তাস বাঁটা যাবে।';
+  }
+  // Deal the cards from the table: only when all four slots are filled.
+  // Bots are seated ONLY manually via the (+) menu. Never auto-fill.
   function startOnlineGame() {
     if (!net || net.role !== 'host' || net.started) return false;
-    // Bots are seated ONLY manually via the (+) menu. Never auto-fill:
-    // if any slot is empty, tell the host exactly which ones and stop.
-    var emptyIdx = [];
-    net.seats.forEach(function (s, i) { if (s.kind === 'empty') emptyIdx.push(i); });
+    if (!net.atTable) return enterTable();
+    var emptyIdx = emptySlotIndexes();
     if (emptyIdx.length) {
-      var msg = 'এখনো ' + emptyIdx.map(function (i) { return bn(i + 1) + ' নম্বর'; }).join(', ') +
-        ' স্লট খালি আছে। খালি স্লটের ＋ চেপে “বট দিয়ে খেলুন” বেছে বট বসাও, ' +
-        'অথবা “বন্ধুকে লিংক শেয়ার করুন” দিয়ে বন্ধুকে ডাকো। চারটা স্লট ভরলেই খেলা শুরু হবে।';
-      $('lobbyStatus').textContent = msg;
+      var msg = emptySlotMessage(emptyIdx);
       SD.toast(msg, 6500);
-      renderLobby(net.seats, net.mySeat, true);
-      $('lobbyStatus').textContent = msg;
+      renderWaiting(net.seats, net.mySeat, true, msg);
       return false;
     }
     cancelCountdown();
@@ -492,8 +540,9 @@
   function broadcastChat(msg) {
     broadcastAll({ t: 'chatMsg', msg: msg });
   }
-  function relayChat(senderId, name, text, replyToId) {
-    var replyTo = replyToId ? net.chatStore.byId[replyToId] : null;
+  function relayChat(senderId, name, text, replyToId, replyToObj) {
+    var replyTo = (replyToId && net.chatStore.byId[replyToId]) ||
+      (replyToObj && replyToObj.id ? replyToObj : null);
     var msg = Chat.buildMessage(senderId, name, text, replyTo, false);
     if (!msg.text) return;
     Chat.addMessage(net.chatStore, msg);
@@ -509,7 +558,7 @@
     if (!net || net.role !== 'host') return;
     if (kind === 'chat') {
       relayChat(net.myId, net.seats[net.mySeat].name, payload.text,
-        payload.replyTo ? payload.replyTo.id : null);
+        payload.replyTo ? payload.replyTo.id : null, payload.replyTo);
     } else if (kind === 'reaction') {
       relayReaction(net.myId, payload.msgId, payload.emoji);
     }
@@ -527,7 +576,7 @@
     return Match.connectBus({ clientId: myId }).then(function (bus) {
       return new Promise(function (resolve, reject) {
         net = { role: 'guest', bus: bus, myId: myId, code: code, topics: tp,
-                mySeat: null, seats: emptySeats(), started: false,
+                mySeat: null, seats: emptySeats(), started: false, atTable: false,
                 lastSnap: null, hostSeen: false, lastHostMsg: 0,
                 helloTimer: null, pingTimer: null, watchdogTimer: null };
         var settled = false;
@@ -577,17 +626,25 @@
             SD.chat.reset(myId);
             (msg.chatHistory || []).forEach(function (m) { SD.chat.incoming(m); });
             SD.chat.setSendFn(guestChatSend);
+            wireMusicHook();
+            if (msg.music && msg.music.playing && window.SDMusic) {
+              window.SDMusic.applyRemote(msg.music);
+            }
             SD.chat.setVisible(true);
             SD.setActionHandler(guestAction);
             $('hostControls').classList.add('hidden');
             showLobby();
-            $('lobbyStatus').textContent = 'রুমে ঢুকে গেছ! পছন্দের স্লটে বসো, হোস্ট খেলা শুরু করলেই শুরু হবে।';
+            $('lobbyStatus').textContent = 'রুমে ঢুকে গেছ! হোস্ট টেবিলে ঢুকলেই তুমিও টেবিলে চলে যাবে, সেখানে অপেক্ষা করতে পারবে।';
           } else if (msg.t === 'full') {
             if (!settled) fail('রুমটা ভরে গেছে অথবা খেলা শুরু হয়ে গেছে।');
           } else if (msg.t === 'lobby') {
             net.seats = msg.seats; net.mySeat = msg.yourSeat;
             net.isPublic = msg.isPublic; net.countdown = msg.countdown;
-            if (!net.started) renderLobby(msg.seats, msg.yourSeat, false);
+            net.atTable = !!msg.atTable;
+            if (!net.started) {
+              if (net.atTable) renderWaiting(msg.seats, msg.yourSeat, false);
+              else renderLobby(msg.seats, msg.yourSeat, false);
+            }
           } else if (msg.t === 'state') {
             net.started = true;
             net.lastSnap = msg.snap;
@@ -600,6 +657,10 @@
             SD.chat.incoming(msg.msg);
           } else if (msg.t === 'reaction') {
             SD.chat.reaction(msg.msgId, msg.emoji, msg.senderId);
+          } else if (msg.t === 'music') {
+            if (msg.music && msg.music.byId !== myId && window.SDMusic) {
+              window.SDMusic.applyRemote(msg.music);
+            }
           } else if (msg.t === 'error') {
             SD.toast(msg.message);
           }
@@ -643,7 +704,8 @@
     if (!net || net.role !== 'guest') return;
     if (kind === 'chat') {
       sendUp({ t: 'chat', text: payload.text,
-               replyToId: payload.replyTo ? payload.replyTo.id : null });
+               replyToId: payload.replyTo ? payload.replyTo.id : null,
+               replyTo: payload.replyTo || null });
     } else if (kind === 'reaction') {
       sendUp({ t: 'reaction', msgId: payload.msgId, emoji: payload.emoji });
     }
@@ -695,8 +757,10 @@
         label = 'খালি স্লট'; sub = '＋ চাপ দাও';
       } else if (s.kind === 'bot') {
         label = '🤖 ' + esc(s.name); sub = 'বট বসানো আছে';
-        inner = '<button type="button" class="bot-remove" data-clearbot="' + seat +
-          '" aria-label="বট সরাও" title="বট সরিয়ে স্লট খালি করো">✕</button>';
+        inner = isHost
+          ? '<button type="button" class="bot-remove" data-clearbot="' + seat +
+            '" aria-label="বট সরাও" title="বট সরিয়ে স্লট খালি করো">✕</button>'
+          : '';
       }
       else {
         label = (s.host ? '👑 ' : '') + esc(s.name) + (seat === mySeat ? ' (তুমি)' : '');
@@ -722,9 +786,8 @@
       btn.addEventListener('click', function (ev) {
         ev.stopPropagation();
         var seat = Number(btn.dataset.clearbot);
-        if (!net || net.started) return;
-        if (net.role === 'host') setBotSeat(seat, false);
-        else sendUp({ t: 'clearbot', seat: seat });
+        if (!net || net.started || net.role !== 'host') return;
+        setBotSeat(seat, false);
       });
     });
     // click an empty slot to sit there yourself
@@ -737,32 +800,165 @@
     wireSeatDrag(mySeat);
     $('lobbyCount').textContent = lobbyCountText(seats);
     var humans = humanCount(seats), empty = freeSeatCount(seats);
-    if (net && net.countdown) {
+    if (isHost) {
       $('lobbyStatus').textContent =
-        'চারটা স্লট ভরে গেছে! ' + bn(net.countdown) + ' সেকেন্ডে খেলা শুরু হচ্ছে…';
-    } else if (isHost) {
-      $('lobbyStatus').textContent = net && net.isPublic
-        ? 'খেলোয়াড় খোঁজা হচ্ছে… অন্যরা “নতুন গেম খুঁজুন” চাপলেই এখানে এসে বসবে। ' +
-          (empty > 0
-            ? 'বট নিজে বসবে না — খালি স্লটের ＋ চেপে বট বসাও বা লিংক শেয়ার করে বন্ধু ডাকো।'
-            : 'চারটা স্লট ভরে গেছে, খেলা নিজে নিজেই শুরু হবে।')
-        : 'বন্ধুদের লিংক বা কোড পাঠিয়ে দাও। ' +
-          (empty > 0
-            ? 'বট নিজে বসবে না — খালি স্লটের ＋ চেপে “বট দিয়ে খেলুন” বেছে বট বসাও, অথবা লিংক শেয়ার করে বন্ধু ডাকো।'
-            : 'চারটা স্লট ভরে গেছে, “খেলা শুরু করো” চাপ দাও।');
+        '“খেলা শুরু করো” চাপ দিলেই তুমি টেবিলের ভেতরে ঢুকে যাবে, স্লট খালি থাকলেও। ' +
+        'টেবিলে বসেই খালি স্লটের ＋ চেপে বট বসাতে বা বন্ধুকে লিংক পাঠাতে পারবে; ' +
+        'চারটা স্লট ভরলে টেবিল থেকেই তাস বাঁটবে।';
     } else {
       $('lobbyStatus').textContent =
-        'পছন্দের স্লটে বসো। হোস্ট খেলা শুরু করলেই শুরু হবে' +
-        (empty > 0 ? ' — খালি স্লটে ＋ চেপে বট বসানো বা বন্ধুকে লিংক পাঠানো যাবে।' : '।');
+        'পছন্দের স্লটে বসো। হোস্ট টেবিলে ঢুকলেই তুমিও টেবিলে চলে যাবে, ' +
+        'সেখানে বসে অপেক্ষা করতে পারবে আর কে এসেছে দেখতে পাবে।';
     }
   }
 
+
+
+  /* Waiting table: host pressed "খেলা শুরু করো" and is inside the table
+     even with empty slots. Empty slots keep (+) share/bot menu until
+     the host deals; guests wait here too and see who has arrived. */
+  function renderWaiting(seats, mySeat, isHost, statusMsg) {
+    var viewer = mySeat == null ? 0 : mySeat;
+    SD.showScreen('game');
+    var empty = freeSeatCount(seats);
+    $('scoreboard').innerHTML =
+      '<div class="score-chip info">রুম কোড: <strong>' + esc(net.code) + '</strong></div>' +
+      '<div class="score-chip info">' + esc(lobbyCountText(seats)) + '</div>';
+    seats.forEach(function (s, seat) {
+      var pos = POS[(seat - viewer + 4) % 4];
+      var el = $('seat' + pos.charAt(0).toUpperCase() + pos.slice(1));
+      var team = E.teamOf(seat);
+      var inner = '', label, sub;
+      if (s.kind === 'empty') {
+        inner = '<button type="button" class="plus-btn" data-invite="' + seat +
+          '" aria-label="এই স্লটে বন্ধু ডাকো বা বট বসাও" title="বন্ধুকে লিংক শেয়ার করুন / বট দিয়ে খেলুন">＋</button>';
+        label = 'খালি স্লট'; sub = '＋ চাপ দাও';
+      } else if (s.kind === 'bot') {
+        label = '🤖 ' + esc(s.name); sub = 'বট বসানো আছে';
+        inner = isHost
+          ? '<button type="button" class="bot-remove" data-clearbot="' + seat +
+            '" aria-label="বট সরাও" title="বট সরিয়ে স্লট খালি করো">✕</button>'
+          : '';
+      } else {
+        label = (s.host ? '👑 ' : '') + esc(s.name) + (seat === mySeat ? ' (তুমি)' : '');
+        sub = s.connected === false ? 'সংযোগ নেই' : (s.host ? 'হোস্ট' : 'খেলোয়াড়');
+        if (seat === mySeat) inner = '<span class="drag-hint">✋ টেনে সিট বদলাও</span>';
+      }
+      el.innerHTML = '<div class="wait-seat' +
+        (s.kind === 'empty' ? ' empty-seat' : ' filled') +
+        (seat === mySeat ? ' me' : '') + '" data-seat="' + seat + '">' +
+        inner + '<span class="wait-name">' + label + '</span>' +
+        '<small>' + sub + '</small>' +
+        '<span class="team-tag t' + team + '">' + (team === 0 ? 'নীল দল' : 'লাল দল') + '</span></div>';
+    });
+    var diff = SD.getHostDifficulty();
+    var center = '<div class="wait-center">' +
+      '<div class="wait-title">🂡 টেবিলে বসেছ</div>' +
+      '<p class="wait-note">' + (empty > 0
+        ? 'আরও ' + bn(empty) + 'টা স্লট খালি। খালি স্লটের ＋ চেপে ' +
+          (isHost ? 'বট বসাও বা বন্ধুকে লিংক পাঠাও।' : 'বন্ধুকে লিংক পাঠাতে পারো; বট হোস্ট বসাবে।')
+        : 'চারটা স্লটই ভরে গেছে 🎉') + '</p>';
+    if (isHost) {
+      center += '<div class="diff-row wait-diff" id="waitDiffRow">' +
+        [['easy', '😊 সহজ'], ['medium', '🙂 মাঝারি'], ['hard', '😤 কঠিন']].map(function (d) {
+          return '<button type="button" class="diff-btn' + (diff === d[0] ? ' selected' : '') +
+            '" data-diff="' + d[0] + '">' + d[1] + '</button>';
+        }).join('') + '</div>' +
+        '<button type="button" id="dealBtn" class="btn primary big">🂡 তাস বাঁটো / খেলা শুরু</button>';
+    } else {
+      center += '<p class="wait-note">হোস্ট তাস বাঁটলেই খেলা শুরু হবে…</p>';
+    }
+    center += '<button type="button" id="waitShareBtn" class="btn small">🔗 জয়েন লিংক শেয়ার করো</button></div>';
+    $('centerArea').innerHTML = center;
+    $('actionBar').innerHTML = '<span class="wait-status">' +
+      esc(statusMsg || (isHost
+        ? (empty > 0 ? emptySlotMessage(emptySlotIndexes()) : 'সবাই এসে গেছে — তাস বাঁটো!')
+        : 'টেবিলে অপেক্ষা করছ… কে কে এসেছে দেখতে পাচ্ছ।')) + '</span>';
+    $('handArea').innerHTML = '';
+    // wire controls
+    document.querySelectorAll('#gameScreen [data-invite]').forEach(function (btn) {
+      btn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        showSlotMenu(Number(btn.dataset.invite));
+      });
+    });
+    document.querySelectorAll('#gameScreen [data-clearbot]').forEach(function (btn) {
+      btn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        if (!net || net.started || net.role !== 'host') return;
+        setBotSeat(Number(btn.dataset.clearbot), false);
+      });
+    });
+    var dealBtn = $('dealBtn');
+    if (dealBtn) dealBtn.addEventListener('click', startOnlineGame);
+    var shareBtn = $('waitShareBtn');
+    if (shareBtn) shareBtn.addEventListener('click', function () { shareInvite(null); });
+    var diffRow = $('waitDiffRow');
+    if (diffRow) diffRow.addEventListener('click', function (ev) {
+      var btn = ev.target.closest('.diff-btn');
+      if (!btn) return;
+      SD.setHostDifficulty(btn.dataset.diff);
+      diffRow.querySelectorAll('.diff-btn').forEach(function (b) {
+        b.classList.toggle('selected', b === btn);
+      });
+    });
+    wireWaitDrag(mySeat);
+  }
+  function wireWaitDrag(mySeat) {
+    var me = document.querySelector('#gameScreen .wait-seat.me');
+    if (!me || mySeat == null || (net && net.started)) return;
+    var drag = null;
+    me.addEventListener('pointerdown', function (ev) {
+      drag = { x: ev.clientX, y: ev.clientY, moved: false };
+      try { me.setPointerCapture(ev.pointerId); } catch (e) {}
+    });
+    me.addEventListener('pointermove', function (ev) {
+      if (!drag) return;
+      var dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 8) drag.moved = true;
+      if (!drag.moved) return;
+      me.classList.add('dragging');
+      me.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(1.06)';
+      var target = waitEmptySeatAt(ev.clientX, ev.clientY);
+      document.querySelectorAll('#gameScreen .wait-seat').forEach(function (el) {
+        el.classList.toggle('drop-target', !!target && el === target);
+      });
+    });
+    function endDrag(ev, cancelled) {
+      if (!drag) return;
+      var moved = drag.moved;
+      drag = null;
+      me.classList.remove('dragging');
+      me.style.transform = '';
+      document.querySelectorAll('#gameScreen .drop-target').forEach(function (el) {
+        el.classList.remove('drop-target');
+      });
+      if (!cancelled && moved) {
+        var target = waitEmptySeatAt(ev.clientX, ev.clientY);
+        if (target) requestSeatMove(Number(target.dataset.seat));
+      }
+    }
+    me.addEventListener('pointerup', function (ev) { endDrag(ev, false); });
+    me.addEventListener('pointercancel', function (ev) { endDrag(ev, true); });
+  }
+  function waitEmptySeatAt(x, y) {
+    var found = null;
+    document.querySelectorAll('#gameScreen .wait-seat.empty-seat').forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) found = el;
+    });
+    return found;
+  }
 
   /* (+) menu: Set a bot, or share invite link for that slot */
   var slotMenuSeat = null;
   function showSlotMenu(seat) {
     slotMenuSeat = seat;
-    $('slotMenuTitle').textContent = 'খালি স্লট — কী করবে?';
+    var isHost = !!(net && net.role === 'host');
+    $('slotMenuTitle').textContent = isHost
+      ? 'খালি স্লট — কী করবে?'
+      : 'খালি স্লট — বন্ধুকে ডাকো (বট হোস্ট বসাবে)';
+    $('slotBotBtn').classList.toggle('hidden', !isHost);
     $('slotMenu').classList.remove('hidden');
   }
   function hideSlotMenu() { $('slotMenu').classList.add('hidden'); slotMenuSeat = null; }
@@ -773,9 +969,8 @@
   $('slotBotBtn').addEventListener('click', function () {
     var seat = slotMenuSeat;
     hideSlotMenu();
-    if (seat == null || !net || net.started) return;
-    if (net.role === 'host') setBotSeat(seat, true);
-    else sendUp({ t: 'setbot', seat: seat });
+    if (seat == null || !net || net.started || net.role !== 'host') return;
+    setBotSeat(seat, true);
   });
   $('slotShareBtn').addEventListener('click', function () {
     var seat = slotMenuSeat;
@@ -828,7 +1023,7 @@
     });
     return found;
   }
-  $('startOnlineBtn').addEventListener('click', startOnlineGame);
+  $('startOnlineBtn').addEventListener('click', enterTable);
   $('copyLinkBtn').addEventListener('click', function () { shareInvite(null); });
   function fallbackCopy(text) {
     var ta = document.createElement('textarea');
@@ -914,11 +1109,13 @@
 
   window.SDOnline = {
     inviteLink: inviteLink, parseInviteParams: parseInviteParams, pickSeat: pickSeat,
-    leaveRoom: leaveRoom, startOnlineGame: startOnlineGame,
+    leaveRoom: leaveRoom, startOnlineGame: startOnlineGame, enterTable: enterTable,
     _net: function () { return net; },
     rerender: function () {
       if (!net) return;
-      if (net.role === 'guest' && net.lastSnap) {
+      if (!net.started && net.atTable) {
+        renderWaiting(net.seats, net.mySeat, net.role === 'host');
+      } else if (net.role === 'guest' && net.lastSnap) {
         SD.render(net.lastSnap, { canAdvance: false,
           viewerTeam: E.teamOf(net.lastSnap.viewerSeat) });
       } else if (net.role === 'host' && net.engine) {

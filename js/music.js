@@ -38,6 +38,21 @@
   var currentVideoId = null;
   var wantPlaying = false;    // user intent (survives panel close)
   var volume = 28;
+  /* room sync: when in an online room, whoever plays a song broadcasts
+     {videoId, playing} via online.js so it plays on everyone's phone.
+     Anyone can still stop it on their own device only. */
+  var roomHook = null;        // fn({videoId, playing}) set by online.js
+  var applyingRemote = false; // applying someone else's song: don't rebroadcast
+  var ownBroadcast = false;   // current room song was started by me
+  var remoteBy = null;        // name of who started the room song
+  var roomVideoId = null;     // current room song (for personal resume)
+  var localStopped = false;   // I stopped the room song on my device only
+  function notifyRoom(playing, videoId) {
+    if (roomHook && !applyingRemote) {
+      try { roomHook({ videoId: videoId || currentVideoId, playing: !!playing }); }
+      catch (e) {}
+    }
+  }
   try {
     var v = parseInt(localStorage.getItem('sd-music-vol'), 10);
     if (!isNaN(v)) volume = Math.max(0, Math.min(100, v));
@@ -123,8 +138,14 @@
     });
   }
 
-  function startVideo(videoId) {
+  function startVideo(videoId, opts) {
+    opts = opts || {};
     wantPlaying = true;
+    localStopped = false;
+    if (!opts.remote && !opts.silent) {
+      ownBroadcast = true; remoteBy = null; roomVideoId = videoId;
+      notifyRoom(true, videoId);
+    }
     save('sd-music-on', 'on');
     refreshUI();
     if (player && currentVideoId === videoId) {
@@ -146,11 +167,55 @@
     if (apiReady) createPlayer(videoId); else loadApi();
   }
 
-  function pauseMusic() {
+  function pauseMusic(opts) {
+    opts = opts || {};
     wantPlaying = false;
+    if (!opts.remote && !opts.silent) {
+      ownBroadcast = false; remoteBy = null; roomVideoId = null;
+      notifyRoom(false, currentVideoId);
+    }
     save('sd-music-on', 'off');
     if (player) { try { player.pauseVideo(); } catch (e) {} }
-    setStatus('গান বন্ধ আছে। আবার চালু করতে ▶️ প্লে চাপ দাও।');
+    setStatus(opts.status || 'গান বন্ধ আছে। আবার চালু করতে ▶️ প্লে চাপ দাও।');
+    refreshUI();
+  }
+
+  /* Someone in the room played/stopped a song: mirror it here, quietly.
+     Browsers may block sound before the first tap, so also arm a
+     one-time tap-to-start. Never rebroadcasts. */
+  function applyRemote(msg) {
+    if (!msg) return;
+    if (msg.playing) {
+      var id = parseYouTubeId(msg.videoId || msg.link || '');
+      if (!id) return;
+      applyingRemote = true;
+      try {
+        remoteBy = String(msg.by || 'বন্ধু').slice(0, 20);
+        ownBroadcast = false;
+        roomVideoId = id;
+        var input = $('musicLinkInput');
+        if (input) input.value = 'https://youtu.be/' + id;
+        startVideo(id, { remote: true });
+        setStatus('🎵 ' + remoteBy + ' গান চালিয়েছে — সবার ফোনে ব্যাকগ্রাউন্ডে বাজছে। ' +
+          'নিজের ফোনে বন্ধ করতে ⏸️ চাপ দাও।');
+        if (global.SD && global.SD.toast) {
+          global.SD.toast('🎵 ' + remoteBy + ' গান চালিয়েছে — তোমার ফোনেও বাজবে। ' +
+            'না বাজলে পর্দায় একবার ট্যাপ করো।', 4200);
+        }
+        var arm = function () {
+          document.removeEventListener('pointerdown', arm, true);
+          if (wantPlaying && player) { try { player.playVideo(); } catch (e) {} }
+        };
+        document.addEventListener('pointerdown', arm, true);
+      } finally { applyingRemote = false; }
+    } else {
+      applyingRemote = true;
+      try {
+        remoteBy = null; ownBroadcast = false; roomVideoId = null; localStopped = false;
+        pauseMusic({ remote: true,
+          status: 'রুমের গান বন্ধ করা হয়েছে। নিজে চালাতে চাইলে লিংক দিয়ে ▶️ প্লে চাপ দাও।' });
+      } finally { applyingRemote = false; }
+    }
     refreshUI();
   }
 
@@ -208,7 +273,20 @@
     });
     $('musicCloseBtn').addEventListener('click', closePanel);
     $('musicToggleBtn').addEventListener('click', function () {
-      if (wantPlaying) pauseMusic(); else playFromInput();
+      if (wantPlaying) {
+        if (roomHook && remoteBy && !ownBroadcast) {
+          // room song started by someone else: stop on my device only
+          localStopped = true;
+          pauseMusic({ silent: true,
+            status: 'তোমার ফোনে গান বন্ধ করলে — বাকিদের ফোনে বাজতে থাকবে। ' +
+              'আবার শুনতে ▶️ প্লে চাপ দাও।' });
+        } else pauseMusic();
+      } else if (localStopped && roomVideoId &&
+                 !(($('musicLinkInput') || {}).value &&
+                   parseYouTubeId($('musicLinkInput').value) &&
+                   parseYouTubeId($('musicLinkInput').value) !== roomVideoId)) {
+        startVideo(roomVideoId, { silent: true }); // resume room song locally
+      } else playFromInput();
     });
     if (input) {
       input.addEventListener('keydown', function (ev) {
@@ -236,7 +314,7 @@
       var arm = function () {
         document.removeEventListener('pointerdown', arm, true);
         document.removeEventListener('keydown', arm, true);
-        if (!wantPlaying) startVideo(id);
+        if (!wantPlaying) startVideo(id, { silent: true }); // don't hijack the room
       };
       document.addEventListener('pointerdown', arm, true);
       document.addEventListener('keydown', arm, true);
@@ -250,6 +328,13 @@
   global.SDMusic = {
     parseYouTubeId: parseYouTubeId,
     isPlaying: function () { return wantPlaying; },
-    openPanel: openPanel, closePanel: closePanel
+    openPanel: openPanel, closePanel: closePanel,
+    // online.js: broadcast my play/stop to the room; apply others' here
+    setRoomHook: function (fn) { roomHook = fn || null; },
+    applyRemote: applyRemote,
+    roomState: function () {
+      return { videoId: roomVideoId, playing: !!(roomVideoId && (wantPlaying || localStopped)),
+               by: remoteBy, own: ownBroadcast };
+    }
   };
 })(window);
