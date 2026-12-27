@@ -1074,3 +1074,110 @@ body.playing .bid-btn.pass {
   body.playing .bid-btn { width: 44px; height: 44px; }
 }
 body.playing .bid-btn.pass { width: auto; }
+
+/* ===== big table + nothing clipped in the top/score bars =====
+   The felt was squeezed by three tall bars around it (scoreboard
+   68px + two-line bidding bar 106px + a two-row hand reserve), so
+   on a phone it looked small with empty space around it, and the
+   trump badge / brand name were cut off. Now every bar is slimmer
+   but still FIXED height in every phase (table never resizes
+   mid-game), the hand rows overlap slightly like a held fan, and
+   the reclaimed height all goes to the table. The info chip gets
+   a wider share so "Trump: ♥ Hearts" fits whole, and the top-bar
+   buttons shrink so "Saater Daak" fits whole beside the logo. */
+body.playing main { padding: 4px 4px 4px; }
+:root { --card-w: clamp(38px, min(13.5vw, 7.2svh), 64px);
+        --card-h: calc(var(--card-w) * 1.42); }
+@media (min-width: 1025px) {
+  :root { --card-w: clamp(56px, 9svh, 76px); }
+}
+/* slimmer fixed score bar; info (hand + trump) chip wider */
+body.playing .scoreboard { height: 58px; gap: 5px; margin-bottom: 4px; }
+body.playing .score-chip { flex: 1.15; padding: 3px 6px; gap: 6px; }
+body.playing .score-chip.info { flex: 1.5; gap: 1px; padding: 3px 4px; }
+body.playing .team-badge { width: 28px; height: 28px; font-size: .9rem; }
+body.playing .score-stats .stat { font-size: .74rem; line-height: 1.22; }
+body.playing .score-stats .stat b { font-size: .9rem; }
+.hand-label { font-size: .78rem; }
+.trump-badge { font-size: .76rem; padding: 1px 7px; max-width: 100%; }
+.trump-suit { font-size: .95rem; }
+/* one-row bidding bar: short prompt + buttons side by side,
+   fixed height in every phase, never clipped */
+body.playing .action-bar {
+  height: 64px; min-height: 64px; flex-direction: row;
+  flex-wrap: nowrap; gap: 10px; padding: 2px 4px;
+}
+.bid-prompt { font-size: .98rem; white-space: nowrap; }
+.bid-row { gap: 8px; }
+body.playing .bid-btn { width: 48px; height: 48px; font-size: 1.3rem; }
+body.playing .bid-btn.pass { min-width: 64px; padding: 0 16px; font-size: 1rem; }
+/* hand: two rows overlap like a fan, reserving less height */
+body.playing .hand-area { height: calc(1.76 * var(--card-h) + 10px); }
+body.playing .hand-row { position: relative; }
+body.playing .hand-row + .hand-row {
+  margin-top: calc(var(--card-h) * -0.24); z-index: 2;
+}
+@media (min-width: 680px) {
+  body.playing .hand-area { height: calc(var(--card-h) + 12px); }
+  body.playing .hand-row + .hand-row { margin-top: 0; }
+}
+/* the table itself: nearly the full width, fuller oval, thinner rim */
+body.playing .table-wrap { width: 100%; }
+body.playing .felt {
+  border-width: 10px; outline-width: 3px;
+  border-radius: 36% / 44%;
+}
+.played-card .card-face {
+  --card-w: min(80px, 17.5cqw, 21cqh);
+  --card-h: calc(var(--card-w) * 1.42);
+}
+.played-card[data-pos="left"] { left: 34%; }
+.played-card[data-pos="right"] { left: 66%; }
+.seat-left { left: 4px; }
+.seat-right { right: 4px; }
+.name-plate { max-width: 38vw; }
+.mini-fan .back { width: 20px; height: 28px; }
+/* top bar: slimmer buttons so logo + full name always fit */
+@media (max-width: 640px) {
+  .topbar { padding: 6px 6px; gap: 5px; }
+  .brand { font-size: .92rem; gap: 6px; }
+  .brand-logo { width: 28px; height: 28px; }
+  .top-actions { gap: 4px; }
+  .top-actions .icon-btn {
+    min-width: 32px; height: 38px; padding: 5px 7px; font-size: .88rem;
+  }
+  #rulesBtn { padding: 5px 9px; }
+  #langBtn { font-size: .85rem; }
+  body.playing .action-bar { height: 60px; min-height: 60px; gap: 7px; }
+  .bid-prompt { font-size: .92rem; }
+  .bid-row { gap: 6px; }
+  body.playing .bid-btn { width: 44px; height: 44px; font-size: 1.22rem; }
+  body.playing .bid-btn.pass { min-width: 58px; padding: 0 13px; font-size: .95rem; }
+}
+@media (max-width: 400px) {
+  .brand { font-size: .84rem; gap: 4px; }
+  .brand-logo { width: 25px; height: 25px; }
+  .top-actions .icon-btn { min-width: 30px; padding: 5px 6px; }
+  #rulesBtn { padding: 5px 7px; font-size: .82rem; }
+  .trump-badge { font-size: .72rem; padding: 1px 6px; }
+  .hand-label { font-size: .74rem; }
+  body.playing .team-badge { width: 25px; height: 25px; }
+  body.playing .score-stats .stat { font-size: .7rem; }
+}
+@media (max-width: 380px) {
+  body.playing .action-bar { gap: 5px; }
+  .bid-prompt { font-size: .86rem; }
+  .bid-row { gap: 5px; }
+  body.playing .bid-btn { width: 40px; height: 40px; }
+  body.playing .bid-btn.pass { min-width: 52px; padding: 0 10px; }
+}
+@media (max-height: 700px) {
+  body.playing .scoreboard { height: 54px; }
+  body.playing .action-bar { height: 56px; min-height: 56px; }
+  body.playing .bid-btn { width: 42px; height: 42px; }
+  .bid-prompt { font-size: .88rem; }
+}
+/* one-row bar: prompt and bid row sit side by side (the old
+   two-line rule made each span claim a full row) */
+body.playing .action-bar > span { flex: 0 1 auto; }
+body.playing .action-bar > .bid-row { flex: none; }
