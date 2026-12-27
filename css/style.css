@@ -647,3 +647,46 @@ html[data-theme="day"] .music-status{color:#b45309}
  .topbar{padding:8px 8px}
  .icon-btn{padding:6px 8px;font-size:.88rem}
 }
+
+/* ===== stable app shell: page never moves/scrolls (all screens) ===== */
+html, body { height: 100dvh; overflow: hidden; overscroll-behavior: none; }
+body { display: flex; flex-direction: column; position: fixed; inset: 0; width: 100%; }
+.topbar {
+  position: relative; top: auto; z-index: 80; flex: none;
+  height: 56px; padding: 6px 10px; gap: 8px; flex-wrap: nowrap;
+}
+.brand { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; font-size: clamp(1rem, 4.6vw, 1.35rem); }
+.top-actions { flex: none; flex-wrap: nowrap; gap: 6px; }
+.top-actions .icon-btn {
+  flex: none; min-width: 42px; height: 40px; padding: 6px 10px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  white-space: nowrap;
+}
+.btn-label { font-size: .9rem; font-weight: 700; }
+main {
+  flex: 1 1 auto; min-height: 0; width: 100%; max-width: 1080px;
+  margin: 0 auto; padding: 12px 12px 28px;
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch; scrollbar-gutter: stable;
+}
+.screen { animation: fadeIn .3s ease both; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+body.playing { height: 100dvh; overflow: hidden; }
+body.playing main {
+  height: auto; flex: 1 1 auto; min-height: 0; overflow: hidden;
+  padding: 6px 8px 8px; display: flex; flex-direction: column;
+}
+.music-panel { top: 64px; z-index: 90; }
+.slot-menu { z-index: 95; }
+.splash { z-index: 300; }
+.splash-cards .mini-card { animation: splashBounce 1s cubic-bezier(.28,1.6,.45,1) infinite alternate; }
+@media (max-width: 480px) {
+  .topbar { height: 54px; padding: 6px 8px; }
+  .brand { font-size: 1rem; }
+  .top-actions { gap: 5px; }
+  .top-actions .icon-btn { min-width: 40px; height: 40px; padding: 6px 8px; font-size: .92rem; }
+  .btn-label { font-size: .85rem; }
+  main { padding: 10px 8px 24px; }
+  .music-panel { top: 62px; }
+}

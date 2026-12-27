@@ -56,10 +56,10 @@
   }
   function refreshUI() {
     var btn = $('musicToggleBtn');
-    if (btn) btn.textContent = wantPlaying ? '⏸️ গান বন্ধ করো' : '▶️ গান চালু করো';
+    if (btn) btn.textContent = wantPlaying ? '⏸️ গান বন্ধ করো' : '▶️ প্লে করো';
     var top = $('musicBtn');
     if (top) {
-      top.textContent = wantPlaying ? '🎶' : '🎵';
+      top.innerHTML = (wantPlaying ? '🎶' : '🎵') + '<span class="btn-label">গান</span>';
       top.classList.toggle('music-playing', wantPlaying);
       top.title = wantPlaying ? 'গান বাজছে — বন্ধ/বদলাতে চাপ দাও' : 'ব্যাকগ্রাউন্ডে গান বাজাও';
     }
@@ -150,7 +150,7 @@
     wantPlaying = false;
     save('sd-music-on', 'off');
     if (player) { try { player.pauseVideo(); } catch (e) {} }
-    setStatus('গান বন্ধ আছে। আবার চালু করতে ▶️ চাপ দাও।');
+    setStatus('গান বন্ধ আছে। আবার চালু করতে ▶️ প্লে চাপ দাও।');
     refreshUI();
   }
 

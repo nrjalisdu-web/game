@@ -67,7 +67,7 @@
     var humans = humanCount(seats), empty = freeSeatCount(seats);
     if (empty === 0) return bn(humans) + ' জন খেলোয়াড় এসেছে — সব স্লট ভরে গেছে 🎉';
     return bn(humans) + ' জন খেলোয়াড় এসেছে — বাকি ' + bn(empty) +
-      'টি স্লটে বট বসবে 🤖';
+      'টি স্লট খালি। ＋ চেপে বট বসাও বা বন্ধুকে লিংক পাঠাও।';
   }
 
   /* invite link helpers (pure; also used by tests) */
@@ -338,6 +338,7 @@
                           host: false, connected: true, lastSeen: 0 };
       systemChat(BOT_NAMES[seat] + ' ওই স্লটে বসে গেল 🤖');
       broadcastLobby();
+      maybeAutoStart();
     } else if (!on && net.seats[seat].kind === 'bot') {
       var nm = net.seats[seat].name;
       net.seats[seat] = { name: '', kind: 'empty', clientId: null,
@@ -364,7 +365,7 @@
   }
   function maybeAutoStart() {
     if (!net || !net.isPublic || net.started) return;
-    if (humanCount(net.seats) === 4 && !net.countdownTimer) {
+    if (freeSeatCount(net.seats) === 0 && !net.countdownTimer) {
       net.countdown = 5;
       broadcastLobby();
       net.countdownTimer = setInterval(function () {
@@ -383,15 +384,22 @@
   }
 
   function startOnlineGame() {
-    if (!net || net.role !== 'host' || net.started) return;
+    if (!net || net.role !== 'host' || net.started) return false;
+    // Bots are seated ONLY manually via the (+) menu. Never auto-fill:
+    // if any slot is empty, tell the host exactly which ones and stop.
+    var emptyIdx = [];
+    net.seats.forEach(function (s, i) { if (s.kind === 'empty') emptyIdx.push(i); });
+    if (emptyIdx.length) {
+      var msg = 'এখনো ' + emptyIdx.map(function (i) { return bn(i + 1) + ' নম্বর'; }).join(', ') +
+        ' স্লট খালি আছে। খালি স্লটের ＋ চেপে “বট দিয়ে খেলুন” বেছে বট বসাও, ' +
+        'অথবা “বন্ধুকে লিংক শেয়ার করুন” দিয়ে বন্ধুকে ডাকো। চারটা স্লট ভরলেই খেলা শুরু হবে।';
+      $('lobbyStatus').textContent = msg;
+      SD.toast(msg, 6500);
+      renderLobby(net.seats, net.mySeat, true);
+      $('lobbyStatus').textContent = msg;
+      return false;
+    }
     cancelCountdown();
-    var botNames = [];
-    net.seats.forEach(function (s, i) {
-      if (s.kind === 'empty') {
-        net.seats[i] = { name: BOT_NAMES[i], kind: 'bot', clientId: null, host: false, connected: true, lastSeen: 0 };
-        botNames.push(BOT_NAMES[i]);
-      }
-    });
     net.started = true;
     publishPresence();
     if (net.announcer) { net.announcer.stop(); net.announcer = null; }
@@ -407,13 +415,11 @@
       onUpdate: function (events) { broadcastState(events); },
       onHumanTurn: function () {}
     });
-    if (botNames.length) {
-      systemChat('খালি স্লটে বট বসেছে: ' + botNames.join(', ') + ' 🤖');
-    }
     systemChat('খেলা শুরু হলো! সবাইকে শুভকামনা 🍀');
     SD.showScreen('game');
     broadcastState([]);
     net.driver.poke();
+    return true;
   }
 
   function applyGameAction(seat, action) {
@@ -686,7 +692,7 @@
       if (s.kind === 'empty') {
         inner = '<button type="button" class="plus-btn" data-invite="' + seat +
           '" aria-label="বন্ধুকে এই স্লটে ডাকো" title="বন্ধুকে এই স্লটে ডাকো">＋</button>';
-        label = 'খালি স্লট'; sub = '＋ বট বসাও / বন্ধুকে ডাকো';
+        label = 'খালি স্লট'; sub = '＋ চাপ দাও';
       } else if (s.kind === 'bot') {
         label = '🤖 ' + esc(s.name); sub = 'বট বসানো আছে';
         inner = '<button type="button" class="bot-remove" data-clearbot="' + seat +
@@ -733,21 +739,21 @@
     var humans = humanCount(seats), empty = freeSeatCount(seats);
     if (net && net.countdown) {
       $('lobbyStatus').textContent =
-        'চারজন হয়ে গেছে! ' + bn(net.countdown) + ' সেকেন্ডে খেলা শুরু হচ্ছে…';
+        'চারটা স্লট ভরে গেছে! ' + bn(net.countdown) + ' সেকেন্ডে খেলা শুরু হচ্ছে…';
     } else if (isHost) {
       $('lobbyStatus').textContent = net && net.isPublic
         ? 'খেলোয়াড় খোঁজা হচ্ছে… অন্যরা “নতুন গেম খুঁজুন” চাপলেই এখানে এসে বসবে। ' +
           (empty > 0
-            ? 'অপেক্ষা না করে এখনই “খেলা শুরু করো” চাপলেও হবে — খালি স্লটে বট বসে যাবে।'
-            : 'চারজন হয়ে গেছে, খেলা নিজে নিজেই শুরু হবে।')
+            ? 'বট নিজে বসবে না — খালি স্লটের ＋ চেপে বট বসাও বা লিংক শেয়ার করে বন্ধু ডাকো।'
+            : 'চারটা স্লট ভরে গেছে, খেলা নিজে নিজেই শুরু হবে।')
         : 'বন্ধুদের লিংক বা কোড পাঠিয়ে দাও। ' +
           (empty > 0
-            ? 'সবাই না এলেও এখনই “খেলা শুরু করো” চাপলেই হবে — খালি স্লটে বট বসে যাবে।'
-            : 'সবাই বসে গেছে, “খেলা শুরু করো” চাপ দাও।');
+            ? 'বট নিজে বসবে না — খালি স্লটের ＋ চেপে “বট দিয়ে খেলুন” বেছে বট বসাও, অথবা লিংক শেয়ার করে বন্ধু ডাকো।'
+            : 'চারটা স্লট ভরে গেছে, “খেলা শুরু করো” চাপ দাও।');
     } else {
       $('lobbyStatus').textContent =
         'পছন্দের স্লটে বসো। হোস্ট খেলা শুরু করলেই শুরু হবে' +
-        (empty > 0 ? ' — খালি স্লটে বট বসবে, চারজনের জন্য অপেক্ষা করতে হবে না।' : '।');
+        (empty > 0 ? ' — খালি স্লটে ＋ চেপে বট বসানো বা বন্ধুকে লিংক পাঠানো যাবে।' : '।');
     }
   }
 
@@ -903,14 +909,13 @@
     $('onlineStatus').textContent = pendingInviteSeat != null
       ? 'বন্ধুর রুমের লিংক পেয়েছ! তোমার জন্য একটা স্লট রাখা আছে — নামটা ঠিক করে “রুমে জয়েন করো” চাপ দিলেই ওই স্লটে বসে যাবে।'
       : 'বন্ধুর রুমের লিংক পেয়েছ! নামটা ঠিক করে “রুমে জয়েন করো” চাপ দাও।';
-    setTimeout(function () {
-      var op = $('onlinePanel'); if (op.scrollIntoView) op.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 350);
+
   }
 
   window.SDOnline = {
     inviteLink: inviteLink, parseInviteParams: parseInviteParams, pickSeat: pickSeat,
-    leaveRoom: leaveRoom,
+    leaveRoom: leaveRoom, startOnlineGame: startOnlineGame,
+    _net: function () { return net; },
     rerender: function () {
       if (!net) return;
       if (net.role === 'guest' && net.lastSnap) {

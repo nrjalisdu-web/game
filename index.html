@@ -6,7 +6,27 @@
 <title>সাতের ডাক — তাস খেলা</title>
 <meta name="description" content="বন্ধুদের সঙ্গে অনলাইনে সাতের ডাক তাস খেলা — লিংক শেয়ার করলেই জয়েন করে খেলা যাবে।">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Baloo+Da+2:wght@600;700;800&display=swap" rel="stylesheet">
+<!-- fonts load without blocking first paint (splash must show at once) -->
+<link rel="stylesheet" media="print" onload="this.media='all'"
+  href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Baloo+Da+2:wght@600;700;800&display=swap">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Baloo+Da+2:wght@600;700;800&display=swap"></noscript>
+<style>
+/* critical splash styles inline: visible immediately, before style.css */
+#splash{position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;
+ align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px;
+ background:radial-gradient(1200px 700px at 50% -10%,#14532d 0%,#052e16 55%,#02170b 100%);
+ color:#f0fdf4;font-family:"Baloo Da 2","Hind Siliguri",system-ui,sans-serif;
+ transition:opacity .35s ease}
+html[data-theme="day"] #splash{background:linear-gradient(180deg,#bae6fd 0%,#dcfce7 52%,#fef9c3 100%);color:#14532d}
+#splash.splash-hide{opacity:0;pointer-events:none}
+#splash .splash-cards{display:flex;gap:5px}
+#splash .mini-card{display:inline-flex;align-items:center;justify-content:center;
+ width:52px;height:74px;border-radius:9px;background:#fff;color:#111827;font-weight:800;
+ font-size:1.25rem;transform:rotate(var(--r));box-shadow:0 10px 22px rgba(0,0,0,.35)}
+#splash .mini-card.red{color:#dc2626}
+#splash .splash-title{font-weight:800;line-height:1.05;font-size:clamp(2.6rem,11vw,4.6rem)}
+#splash .splash-credit{font-weight:600;letter-spacing:.3px;opacity:.85}
+</style>
 <link rel="stylesheet" href="css/style.css">
 <script>
   // theme before paint (no flash)
@@ -18,7 +38,7 @@
 </script>
 </head>
 <body>
-<!-- splash (max 1s) -->
+<!-- splash: stays 3-4 seconds, then main page -->
 <div id="splash" class="splash" aria-hidden="true">
   <div class="splash-cards">
     <span class="mini-card red" style="--r:-14deg">A♥</span>
@@ -30,17 +50,17 @@
   <div class="splash-credit">Created by GM Naimur Rahman</div>
 </div>
 <script>
-  // splash hides within 1 second no matter what
-  setTimeout(function(){var el=document.getElementById('splash');if(el){el.classList.add('splash-hide');setTimeout(function(){el.remove();},260);}},740);
+  // splash stays 3.4 seconds so it is clearly seen, then main page
+  setTimeout(function(){var el=document.getElementById('splash');if(el){el.classList.add('splash-hide');setTimeout(function(){el.remove();},350);}},3400);
 </script>
 <header class="topbar">
   <div class="brand">🂡 সাতের ডাক</div>
   <div class="top-actions">
-    <button id="themeBtn" class="icon-btn" title="দিন / রাত">🌙</button>
-    <button id="soundBtn" class="icon-btn" title="শব্দ চালু/বন্ধ">🔊</button>
-    <button id="musicBtn" class="icon-btn" title="ব্যাকগ্রাউন্ডে গান বাজাও">🎵</button>
-    <button id="rulesBtn" class="icon-btn" title="নিয়ম">নিয়ম</button>
-    <button id="homeBtn" class="icon-btn hidden" title="হোম">হোম</button>
+    <button id="rulesBtn" class="icon-btn" title="খেলার নিয়ম" aria-label="খেলার নিয়ম">নিয়ম</button>
+    <button id="musicBtn" class="icon-btn" title="ব্যাকগ্রাউন্ডে গান বাজাও" aria-label="গানের অপশন">🎵<span class="btn-label">গান</span></button>
+    <button id="soundBtn" class="icon-btn" title="শব্দ চালু/বন্ধ" aria-label="সাউন্ড অপশন">🔊</button>
+    <button id="themeBtn" class="icon-btn" title="দিন / রাত" aria-label="ডে / নাইট অপশন">🌙</button>
+    <button id="homeBtn" class="icon-btn hidden" title="হোম" aria-label="হোম">হোম</button>
   </div>
 </header>
 
@@ -145,7 +165,7 @@
       <p class="hint">এই লিংকটা বন্ধুদের পাঠিয়ে দাও। লিংক খুললেই তারা এই রুমে ঢুকে যাবে, কোনো অ্যাকাউন্ট লাগবে না।</p>
       <p id="lobbyCount" class="status lobby-count"></p>
       <div id="hostControls" class="hidden">
-        <p class="hint bot-fill-note">🤖 খালি স্লটে নিজে নিজেই বট বসবে — ২ জন বা ৩ জন হলেও খেলা শুরু করা যাবে, চারজনের জন্য অপেক্ষা করতে হবে না।</p>
+        <p class="hint bot-fill-note">🤖 বট নিজে নিজে বসবে না। খালি স্লটের ＋ চেপে নিজে বট বসাও, অথবা লিংক শেয়ার করে বন্ধুকে ডাকো। চারটা স্লট ভরলেই খেলা শুরু করা যাবে।</p>
         <p class="hint">বটের লেভেল:</p>
         <div class="diff-row" id="hostDiffRow">
           <button class="diff-btn" data-diff="easy">😊 সহজ</button>
@@ -234,8 +254,8 @@
 <div id="slotMenu" class="slot-menu hidden" role="dialog" aria-label="খালি স্লটের অপশন">
   <div class="slot-menu-card">
     <strong id="slotMenuTitle">খালি স্লট</strong>
-    <button id="slotBotBtn" class="btn primary big">🤖 Set a bot — বট বসাও</button>
-    <button id="slotShareBtn" class="btn big">🔗 লিংক শেয়ার করে বন্ধুকে ডাকো</button>
+    <button id="slotShareBtn" class="btn primary big">🔗 বন্ধুকে লিংক শেয়ার করুন</button>
+    <button id="slotBotBtn" class="btn big">🤖 বট দিয়ে খেলুন</button>
     <button id="slotCancelBtn" class="btn">বাতিল</button>
   </div>
 </div>
@@ -250,7 +270,7 @@
   </label>
   <div id="ytPlayerWrap" class="yt-player-wrap hidden"><div id="ytPlayer"></div></div>
   <div class="music-row">
-    <button id="musicToggleBtn" class="btn primary">▶️ গান চালু করো</button>
+    <button id="musicToggleBtn" class="btn primary">▶️ প্লে করো</button>
   </div>
   <label class="music-vol">🔉 আওয়াজ
     <input id="musicVolume" type="range" min="0" max="100" step="1" value="28">
