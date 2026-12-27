@@ -659,19 +659,52 @@
     $('chatFab').classList.toggle('hidden', !visible);
     if (!visible) closeChat();
   }
+  var chatHistoryPushed = false;
   function openChat() {
+    if (chatOpen) return;
     chatOpen = true; unread = 0; refreshBadge();
     $('chatPanel').classList.remove('hidden');
+    $('chatBackdrop').classList.remove('hidden');
     scrollChat();
-    setTimeout(function () { $('chatInput').focus(); }, 250);
+    // ফোনের ব্যাক বাটন চাপলে পেজ থেকে বের না হয়ে চ্যাটটাই বন্ধ হবে।
+    // একটাই history entry রাখা হয় ও পুনঃব্যবহার হয়, যাতে বারবার
+    // খোলা-বন্ধে back-এর হিসাব গুলিয়ে না যায়।
+    if (!chatHistoryPushed) {
+      try {
+        history.pushState({ sdChat: true }, '');
+        chatHistoryPushed = true;
+      } catch (e) { chatHistoryPushed = false; }
+    }
+    // মোবাইলে নিজে থেকে কিবোর্ড উঠলে পর্দা ঢেকে যায়, তাই শুধু ডেস্কটপে ফোকাস
+    if (window.matchMedia && window.matchMedia('(pointer:fine)').matches) {
+      setTimeout(function () { $('chatInput').focus(); }, 250);
+    }
   }
-  function closeChat() {
+  function hideChatPanel() {
     chatOpen = false;
     $('chatPanel').classList.add('hidden');
+    $('chatBackdrop').classList.add('hidden');
     $('emojiPicker').classList.add('hidden');
+    if (document.activeElement && document.activeElement.blur) {
+      document.activeElement.blur();
+    }
   }
+  function closeChat() {
+    // সঙ্গে সঙ্গে বন্ধ; history entry-টা থেকে যায়, পরের বার খুললে
+    // সেটাই আবার কাজে লাগে (ফোনের ব্যাক চাপলে তখন সেটা সরে যায়)।
+    hideChatPanel();
+  }
+  window.addEventListener('popstate', function () {
+    chatHistoryPushed = false;
+    if (chatOpen) hideChatPanel();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && chatOpen) closeChat();
+  });
   $('chatFab').addEventListener('click', openChat);
   $('chatCloseBtn').addEventListener('click', closeChat);
+  $('chatBackBtn').addEventListener('click', closeChat);
+  $('chatBackdrop').addEventListener('click', closeChat);
   function refreshBadge() {
     var b = $('chatBadge');
     b.textContent = unread > 99 ? '৯৯+' : bn(unread);
