@@ -1,12 +1,23 @@
-/* সাতের ডাক — online rooms: PeerJS (WebRTC) host-authoritative gameplay,
-   MQTT quick-match discovery, lobby seats, chat relay.
-   The host browser runs the engine and sends each guest ONLY their own hand. */
+/* সাতের ডাক — online rooms over MQTT-over-WSS relay (no direct P2P, so
+   mobile networks/CGNAT cannot block joining). Host-authoritative: the
+   host browser runs the engine, guests send actions, the host broadcasts
+   state. Each guest's snapshot (with only their own hand) goes to that
+   guest's private topic saaterdaak/v2/<code>/to/<clientId>; chat and
+   reactions go to .../all; guests talk to the host on .../up; the host's
+   retained presence + heartbeat lives on .../presence. Every envelope
+   carries {mid, from} and a client ignores its own messages. */
 (function () {
   'use strict';
   var E = window.SaaterDaak, Match = window.SaaterDaakMatch,
       Chat = window.SaaterDaakChat, SD = window.SD;
   var $ = SD.$, bn = SD.bn, esc = SD.esc;
-  var PEER_PREFIX = 'saaterdaak-v1-';
+  var ROOM_PREFIX = 'saaterdaak/v2/';
+  function topics(code) {
+    var base = ROOM_PREFIX + code + '/';
+    return { base: base, up: base + 'up', all: base + 'all',
+             presence: base + 'presence',
+             to: function (clientId) { return base + 'to/' + clientId; } };
+  }
   var CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   var BOT_NAMES = ['বট রফিক', 'বট সুমন', 'বট তানিয়া', 'বট মিতা'];
 
@@ -22,15 +33,28 @@
     for (var i = 0; i < 8; i++) code += CODE_ALPHABET[buf[i] % CODE_ALPHABET.length];
     return code;
   }
-  function peerOptions() {
-    return { debug: 0, config: { iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' }
-    ] } };
+  var seq = 0;
+  function envelope(netObj, msg) {
+    msg.mid = netObj.myId + ':' + (++seq) + ':' + Date.now();
+    msg.from = netObj.myId;
+    return msg;
+  }
+  function sendTo(clientId, msg) {
+    if (net && net.bus) net.bus.publish(net.topics.to(clientId), envelope(net, msg));
+  }
+  function broadcastAll(msg) {
+    if (net && net.bus) net.bus.publish(net.topics.all, envelope(net, msg));
+  }
+  function sendUp(msg) {
+    if (net && net.bus) net.bus.publish(net.topics.up, envelope(net, msg));
+  }
+  function parseMsg(text) {
+    try { var m = JSON.parse(text); return (m && m.t) ? m : null; }
+    catch (e) { return null; }
   }
   function emptySeats() {
     return [0, 1, 2, 3].map(function () {
-      return { name: '', kind: 'empty', peerId: null, host: false, connected: false };
+      return { name: '', kind: 'empty', clientId: null, host: false, connected: false, lastSeen: 0 };
     });
   }
   function freeSeatCount(seats) {
@@ -48,10 +72,25 @@
 
   function cleanup() {
     if (!net) return;
-    if (net.driver) net.driver.stop();
-    if (net.announcer) net.announcer.stop();
-    if (net.countdownTimer) clearInterval(net.countdownTimer);
-    try { net.peer && net.peer.destroy(); } catch (e) {}
+    var old = net;
+    if (old.driver) old.driver.stop();
+    if (old.announcer) old.announcer.stop();
+    if (old.countdownTimer) clearInterval(old.countdownTimer);
+    [old.heartbeatTimer, old.pingTimer, old.watchdogTimer, old.helloTimer]
+      .forEach(function (t) { if (t) clearInterval(t); });
+    if (old.bus) {
+      try {
+        if (old.role === 'host') {
+          old.bus.publish(old.topics.all,
+            envelope(old, { t: 'hostbye' }));
+          old.bus.publish(old.topics.presence, '', { retain: true });
+        } else {
+          old.bus.publish(old.topics.up, envelope(old, { t: 'bye' }));
+        }
+      } catch (e) {}
+      var bus = old.bus;
+      setTimeout(function () { bus.close(); }, 300);
+    }
     net = null;
     SD.chat.setVisible(false);
     SD.chat.setSendFn(null);
@@ -61,42 +100,85 @@
     if (goHome) SD.showScreen('home');
   }
   window.addEventListener('beforeunload', function () {
-    if (net && net.announcer) net.announcer.stop();
+    if (!net || !net.bus) return;
+    try {
+      if (net.role === 'host') {
+        net.bus.publish(net.topics.all, envelope(net, { t: 'hostbye' }));
+        net.bus.publish(net.topics.presence, '', { retain: true });
+        if (net.announcer) net.announcer.stop();
+      } else {
+        net.bus.publish(net.topics.up, envelope(net, { t: 'bye' }));
+      }
+    } catch (e) {}
   });
 
   /* ================= HOST ================= */
+  function publishPresence() {
+    if (!net || net.role !== 'host' || !net.bus) return;
+    net.bus.publish(net.topics.presence, JSON.stringify({
+      hostId: net.myId, name: net.seats[net.mySeat].name,
+      started: !!net.started, ts: Date.now()
+    }), { retain: true });
+  }
   function createRoom(isPublic) {
-    return new Promise(function (resolve, reject) {
-      if (typeof window.Peer === 'undefined') {
-        reject(new Error('অনলাইন লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করো।'));
-        return;
-      }
-      SD.stopLocal();
-      cleanup();
-      var name = SD.myName();
-      var attempts = 0;
-      function attempt() {
-        attempts++;
-        var code = makeCode();
-        var peer = new Peer(PEER_PREFIX + code, peerOptions());
-        var settled = false;
-        var timer = setTimeout(function () {
-          if (!settled) { settled = true; try { peer.destroy(); } catch (e) {}
-            reject(new Error('রুম তৈরি হতে দেরি হচ্ছে। আবার চেষ্টা করো।')); }
-        }, 15000);
-        peer.on('open', function () {
-          if (settled) return;
-          settled = true; clearTimeout(timer);
+    SD.stopLocal();
+    cleanup();
+    var name = SD.myName();
+    var attempts = 0;
+    function attempt() {
+      attempts++;
+      var code = makeCode();
+      var tp = topics(code);
+      var myId = Match.randomId('sd-');
+      var collision = false;
+      var busRef = null;
+      return Match.connectBus({
+        clientId: myId,
+        will: { topic: tp.presence, payload: '' },
+        onBrokerConnect: function () {
+          // re-assert presence on every (re)connect, incl. late brokers
+          if (net && net.bus === busRef) publishPresence();
+          if (net && net.announcer) net.announcer.update();
+        }
+      }).then(function (bus) {
+        busRef = bus;
+        // Is another live host already using this code? Retained presence
+        // with a fresh heartbeat means yes — pick a different code.
+        return new Promise(function (resolve) {
+          var done = false;
+          bus.onMessage(function (topic, text) {
+            if (topic !== tp.presence || done) return;
+            try {
+              var pr = JSON.parse(text);
+              if (pr && pr.hostId && pr.hostId !== myId &&
+                  Date.now() - (pr.ts || 0) < 20000) collision = true;
+            } catch (e) {}
+          });
+          bus.subscribe(tp.presence);
+          setTimeout(function () { done = true; resolve(); }, 900);
+        }).then(function () {
+          if (collision && attempts < 5) { bus.close(); return attempt(); }
           net = {
-            role: 'host', peer: peer, code: code, isPublic: !!isPublic,
-            seats: emptySeats(), conns: {}, engine: null, driver: null,
-            started: false, mySeat: 0, chatStore: Chat.createStore(),
-            announcer: null, countdown: null, countdownTimer: null
+            role: 'host', bus: bus, myId: myId, code: code, topics: tp,
+            isPublic: !!isPublic, seats: emptySeats(), engine: null,
+            driver: null, started: false, mySeat: 0,
+            chatStore: Chat.createStore(), announcer: null,
+            countdown: null, countdownTimer: null,
+            heartbeatTimer: null, watchdogTimer: null
           };
-          net.seats[0] = { name: name, kind: 'human', peerId: 'host', host: true, connected: true };
-          peer.on('connection', onGuestConnection);
-          peer.on('disconnected', function () { try { peer.reconnect(); } catch (e) {} });
-          SD.chat.reset('host');
+          net.seats[0] = { name: name, kind: 'human', clientId: myId,
+                           host: true, connected: true, lastSeen: Date.now() };
+          bus.onMessage(function (topic, text) {
+            if (!net || net.bus !== bus || topic !== tp.up) return;
+            var msg = parseMsg(text);
+            if (!msg || msg.from === myId) return; // ignore own messages
+            onGuestMessage(msg.from, msg);
+          });
+          bus.subscribe(tp.up);
+          publishPresence();
+          net.heartbeatTimer = setInterval(publishPresence, 5000);
+          net.watchdogTimer = setInterval(hostWatchdog, 3000);
+          SD.chat.reset(myId);
           SD.chat.setSendFn(hostChatSend);
           SD.chat.setVisible(true);
           SD.setActionHandler(hostAction);
@@ -106,39 +188,49 @@
           if (isPublic) {
             net.announcer = Match.announceRoom(code, name, function () {
               return net && !net.started ? freeSeatCount(net.seats) : 0;
-            });
+            }, bus);
           }
-          resolve(code);
+          return code;
         });
-        peer.on('error', function (err) {
-          if (settled) return;
-          if (err.type === 'unavailable-id' && attempts < 5) {
-            try { peer.destroy(); } catch (e) {}
-            attempt();
-          } else {
-            settled = true; clearTimeout(timer);
-            reject(new Error('রুম তৈরি করা যায়নি (' + err.type + ')। ইন্টারনেট দেখে আবার চেষ্টা করো।'));
-          }
-        });
+      }).catch(function (err) {
+        if (err && err.message === 'mqtt-lib-missing') {
+          throw new Error('অনলাইন লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করো।');
+        }
+        throw new Error('রিলে সার্ভারে পৌঁছানো যাচ্ছে না। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করো।');
+      });
+    }
+    return attempt();
+  }
+  // Guests ping every few seconds; silence means they left / lost network.
+  function hostWatchdog() {
+    if (!net || net.role !== 'host') return;
+    var now = Date.now();
+    net.seats.forEach(function (s) {
+      if (s.kind === 'human' && !s.host && s.connected && s.clientId &&
+          now - (s.lastSeen || 0) > 14000) {
+        onGuestLeave(s.clientId);
       }
-      attempt();
     });
   }
 
-  function onGuestConnection(conn) {
-    conn.on('open', function () {
-      conn.on('data', function (msg) { onGuestMessage(conn, msg); });
-      conn.on('close', function () { onGuestLeave(conn); });
-      conn.on('error', function () { onGuestLeave(conn); });
-    });
+  function seatOfClient(clientId) {
+    return net.seats.findIndex(function (s) { return s.clientId === clientId; });
   }
-  function seatOfPeer(peerId) {
-    return net.seats.findIndex(function (s) { return s.peerId === peerId; });
-  }
-  function onGuestMessage(conn, msg) {
-    if (!net || net.role !== 'host' || !msg || !msg.t) return;
+  function onGuestMessage(fromId, msg) {
+    if (!net || net.role !== 'host' || !msg || !msg.t || !fromId) return;
     if (msg.t === 'hello') {
       var name = String(msg.name || 'খেলোয়াড়').slice(0, 20);
+      var existing = seatOfClient(fromId);
+      if (existing !== -1) { // duplicate hello (retry / reconnect)
+        net.seats[existing].connected = true;
+        net.seats[existing].lastSeen = Date.now();
+        if (net.engine) net.engine.players[existing].connected = true;
+        sendTo(fromId, { t: 'welcome', yourId: fromId, code: net.code,
+                         chatHistory: net.chatStore.messages });
+        broadcastLobby();
+        if (net.started) sendStateTo(fromId, existing, []);
+        return;
+      }
       // reclaim a disconnected seat with the same name (refresh/rejoin)
       var seat = net.seats.findIndex(function (s) {
         return s.kind === 'human' && !s.connected && s.name === name && !s.host;
@@ -146,48 +238,55 @@
       if (seat === -1 && !net.started) {
         seat = net.seats.findIndex(function (s) { return s.kind === 'empty'; });
       }
-      if (seat === -1) {
-        conn.send({ t: 'full' });
-        setTimeout(function () { try { conn.close(); } catch (e) {} }, 300);
-        return;
-      }
-      net.seats[seat] = { name: name, kind: 'human', peerId: conn.peer, host: false, connected: true };
-      net.conns[conn.peer] = conn;
+      if (seat === -1) { sendTo(fromId, { t: 'full' }); return; }
+      net.seats[seat] = { name: name, kind: 'human', clientId: fromId,
+                          host: false, connected: true, lastSeen: Date.now() };
       if (net.engine) net.engine.players[seat].connected = true;
-      conn.send({ t: 'welcome', yourId: conn.peer, code: net.code,
-                  chatHistory: net.chatStore.messages });
+      sendTo(fromId, { t: 'welcome', yourId: fromId, code: net.code,
+                       chatHistory: net.chatStore.messages });
       systemChat(name + ' রুমে যোগ দিল 👋');
       broadcastLobby();
-      if (net.started) sendStateTo(conn, seat, []);
+      if (net.started) sendStateTo(fromId, seat, []);
       maybeAutoStart();
       return;
     }
-    var seatIdx = seatOfPeer(conn.peer);
+    var seatIdx = seatOfClient(fromId);
     if (seatIdx === -1) return;
-    if (msg.t === 'seat') {
+    net.seats[seatIdx].lastSeen = Date.now();
+    if (msg.t === 'ping') {
+      if (!net.seats[seatIdx].connected) {
+        net.seats[seatIdx].connected = true;
+        if (net.engine) net.engine.players[seatIdx].connected = true;
+        broadcastLobby();
+        if (net.started) broadcastState([]);
+      }
+    } else if (msg.t === 'bye') {
+      onGuestLeave(fromId);
+    } else if (msg.t === 'seat') {
       if (net.started) return;
       var target = msg.seat;
       if (target >= 0 && target < 4 && net.seats[target].kind === 'empty') {
         net.seats[target] = net.seats[seatIdx];
-        net.seats[seatIdx] = { name: '', kind: 'empty', peerId: null, host: false, connected: false };
+        net.seats[seatIdx] = { name: '', kind: 'empty', clientId: null,
+                               host: false, connected: false, lastSeen: 0 };
         broadcastLobby();
       }
     } else if (msg.t === 'action') {
       applyGameAction(seatIdx, msg.action);
     } else if (msg.t === 'chat') {
-      relayChat(conn.peer, net.seats[seatIdx].name, msg.text, msg.replyToId);
+      relayChat(fromId, net.seats[seatIdx].name, msg.text, msg.replyToId);
     } else if (msg.t === 'reaction') {
-      relayReaction(conn.peer, msg.msgId, msg.emoji);
+      relayReaction(fromId, msg.msgId, msg.emoji);
     }
   }
-  function onGuestLeave(conn) {
+  function onGuestLeave(clientId) {
     if (!net || net.role !== 'host') return;
-    var seat = seatOfPeer(conn.peer);
-    delete net.conns[conn.peer];
+    var seat = seatOfClient(clientId);
     if (seat === -1) return;
     var name = net.seats[seat].name;
     if (!net.started) {
-      net.seats[seat] = { name: '', kind: 'empty', peerId: null, host: false, connected: false };
+      net.seats[seat] = { name: '', kind: 'empty', clientId: null,
+                          host: false, connected: false, lastSeen: 0 };
       systemChat(name + ' রুম ছেড়ে গেল');
       cancelCountdown();
       broadcastLobby();
@@ -208,10 +307,11 @@
   }
   function broadcastLobby() {
     if (!net || net.role !== 'host') return;
-    Object.keys(net.conns).forEach(function (peerId) {
-      var conn = net.conns[peerId];
-      if (conn.open) conn.send({ t: 'lobby', code: net.code, seats: publicSeats(),
-        yourSeat: seatOfPeer(peerId), isPublic: net.isPublic, countdown: net.countdown });
+    net.seats.forEach(function (s, seat) {
+      if (s.kind === 'human' && !s.host && s.clientId) {
+        sendTo(s.clientId, { t: 'lobby', code: net.code, seats: publicSeats(),
+          yourSeat: seat, isPublic: net.isPublic, countdown: net.countdown });
+      }
     });
     renderLobby(net.seats, net.mySeat, true);
     if (net.announcer) net.announcer.update();
@@ -242,11 +342,12 @@
     var botNames = [];
     net.seats.forEach(function (s, i) {
       if (s.kind === 'empty') {
-        net.seats[i] = { name: BOT_NAMES[i], kind: 'bot', peerId: null, host: false, connected: true };
+        net.seats[i] = { name: BOT_NAMES[i], kind: 'bot', clientId: null, host: false, connected: true, lastSeen: 0 };
         botNames.push(BOT_NAMES[i]);
       }
     });
     net.started = true;
+    publishPresence();
     if (net.announcer) { net.announcer.stop(); net.announcer = null; }
     var players = net.seats.map(function (s) {
       return { name: s.name, type: s.kind === 'bot' ? 'bot' : 'human' };
@@ -300,8 +401,9 @@
     } catch (err) {
       if (seat === net.mySeat) SD.toast(err.message);
       else {
-        var conn = net.conns[net.seats[seat].peerId];
-        if (conn && conn.open) conn.send({ t: 'error', message: err.message });
+        if (net.seats[seat].clientId) {
+          sendTo(net.seats[seat].clientId, { t: 'error', message: err.message });
+        }
       }
       return;
     }
@@ -311,13 +413,16 @@
   function hostAction(action) {
     if (net && net.role === 'host') applyGameAction(net.mySeat, action);
   }
-  function sendStateTo(conn, seat, events) {
-    if (conn.open) conn.send({ t: 'state', snap: E.snapshot(net.engine, seat), events: events });
+  function sendStateTo(clientId, seat, events) {
+    // directed topic: a guest only ever receives their own hand
+    sendTo(clientId, { t: 'state', snap: E.snapshot(net.engine, seat), events: events });
   }
   function broadcastState(events) {
     if (!net || net.role !== 'host' || !net.engine) return;
-    Object.keys(net.conns).forEach(function (peerId) {
-      sendStateTo(net.conns[peerId], seatOfPeer(peerId), events);
+    net.seats.forEach(function (s, seat) {
+      if (s.kind === 'human' && !s.host && s.clientId) {
+        sendStateTo(s.clientId, seat, events);
+      }
     });
     var snap = E.snapshot(net.engine, net.mySeat);
     SD.render(snap, { isHost: true, canAdvance: true, viewerTeam: E.teamOf(net.mySeat) });
@@ -333,10 +438,7 @@
     broadcastChat(msg);
   }
   function broadcastChat(msg) {
-    Object.keys(net.conns).forEach(function (peerId) {
-      var conn = net.conns[peerId];
-      if (conn.open) conn.send({ t: 'chatMsg', msg: msg });
-    });
+    broadcastAll({ t: 'chatMsg', msg: msg });
   }
   function relayChat(senderId, name, text, replyToId) {
     var replyTo = replyToId ? net.chatStore.byId[replyToId] : null;
@@ -349,51 +451,78 @@
   function relayReaction(senderId, msgId, emoji) {
     if (!Chat.applyReaction(net.chatStore, msgId, emoji, senderId)) return;
     SD.chat.reaction(msgId, emoji, senderId);
-    Object.keys(net.conns).forEach(function (peerId) {
-      var conn = net.conns[peerId];
-      if (conn.open) conn.send({ t: 'reaction', msgId: msgId, emoji: emoji, senderId: senderId });
-    });
+    broadcastAll({ t: 'reaction', msgId: msgId, emoji: emoji, senderId: senderId });
   }
   function hostChatSend(kind, payload) {
     if (!net || net.role !== 'host') return;
     if (kind === 'chat') {
-      relayChat('host', net.seats[net.mySeat].name, payload.text,
+      relayChat(net.myId, net.seats[net.mySeat].name, payload.text,
         payload.replyTo ? payload.replyTo.id : null);
     } else if (kind === 'reaction') {
-      relayReaction('host', payload.msgId, payload.emoji);
+      relayReaction(net.myId, payload.msgId, payload.emoji);
     }
   }
 
   /* ================= GUEST ================= */
   function joinRoom(code) {
-    return new Promise(function (resolve, reject) {
-      if (typeof window.Peer === 'undefined') {
-        reject(new Error('অনলাইন লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করো।'));
-        return;
-      }
-      code = String(code || '').trim().toUpperCase();
-      if (!code) { reject(new Error('রুম কোডটা লেখো।')); return; }
-      SD.stopLocal();
-      cleanup();
-      var name = SD.myName();
-      var peer = new Peer(peerOptions());
-      var settled = false;
-      var timer = setTimeout(function () {
-        if (!settled) { settled = true; try { peer.destroy(); } catch (e) {}
-          reject(new Error('রুমে ঢোকা যাচ্ছে না — হোস্ট হয়তো অফলাইন। কোডটা ঠিক আছে কিনা দেখো।')); }
-      }, 14000);
-      peer.on('open', function () {
-        var conn = peer.connect(PEER_PREFIX + code, { reliable: true });
-        net = { role: 'guest', peer: peer, code: code, conn: conn, mySeat: null,
-                seats: emptySeats(), started: false, lastSnap: null };
-        conn.on('open', function () {
-          conn.send({ t: 'hello', name: name });
-        });
-        conn.on('data', function (msg) {
-          if (!msg || !msg.t) return;
-          if (msg.t === 'welcome') {
-            if (!settled) { settled = true; clearTimeout(timer); resolve(code); }
-            SD.chat.reset(msg.yourId);
+    code = String(code || '').trim().toUpperCase();
+    if (!code) return Promise.reject(new Error('রুম কোডটা লেখো।'));
+    SD.stopLocal();
+    cleanup();
+    var name = SD.myName();
+    var tp = topics(code);
+    var myId = Match.randomId('sd-');
+    return Match.connectBus({ clientId: myId }).then(function (bus) {
+      return new Promise(function (resolve, reject) {
+        net = { role: 'guest', bus: bus, myId: myId, code: code, topics: tp,
+                mySeat: null, seats: emptySeats(), started: false,
+                lastSnap: null, hostSeen: false, lastHostMsg: 0,
+                helloTimer: null, pingTimer: null, watchdogTimer: null };
+        var settled = false;
+        var joinedAt = Date.now();
+        function fail(message) {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(new Error(message));
+        }
+        function hostGone() {
+          var wasStarted = net && net.started;
+          cleanup();
+          SD.showScreen('home');
+          SD.toast(wasStarted
+            ? 'হোস্ট রুম ছেড়ে গেছে, খেলা শেষ। নতুন গেম খুঁজে আবার খেলো।'
+            : 'হোস্ট রুম বন্ধ করে দিয়েছে।', 5200);
+        }
+        bus.onMessage(function (topic, text) {
+          if (!net || net.bus !== bus) return;
+          if (topic === tp.presence) {
+            if (!text) { // retained presence cleared: host left / died
+              if (settled && net.hostSeen) hostGone();
+              return;
+            }
+            try {
+              var pr = JSON.parse(text);
+              if (pr && pr.hostId && Date.now() - (pr.ts || 0) < 20000) {
+                net.hostSeen = true;
+                net.lastHostMsg = Date.now();
+              }
+            } catch (e) {}
+            return;
+          }
+          var msg = parseMsg(text);
+          if (!msg || msg.from === myId) return; // ignore own messages
+          net.lastHostMsg = Date.now();
+          net.hostSeen = true;
+          if (msg.t === 'hostbye') {
+            if (settled) hostGone();
+            else fail('রুমে ঢোকা যাচ্ছে না — হোস্ট রুম বন্ধ করে দিয়েছে।');
+          } else if (msg.t === 'welcome') {
+            if (net.welcomed) return; // duplicate hello answer
+            net.welcomed = true;
+            if (!settled) { settled = true; resolve(code); }
+            if (net.helloTimer) { clearInterval(net.helloTimer); net.helloTimer = null; }
+            SD.chat.reset(myId);
             (msg.chatHistory || []).forEach(function (m) { SD.chat.incoming(m); });
             SD.chat.setSendFn(guestChatSend);
             SD.chat.setVisible(true);
@@ -402,8 +531,7 @@
             showLobby();
             $('lobbyStatus').textContent = 'রুমে ঢুকে গেছ! পছন্দের স্লটে বসো, হোস্ট খেলা শুরু করলেই শুরু হবে।';
           } else if (msg.t === 'full') {
-            if (!settled) { settled = true; clearTimeout(timer);
-              cleanup(); reject(new Error('রুমটা ভরে গেছে অথবা খেলা শুরু হয়ে গেছে।')); }
+            if (!settled) fail('রুমটা ভরে গেছে অথবা খেলা শুরু হয়ে গেছে।');
           } else if (msg.t === 'lobby') {
             net.seats = msg.seats; net.mySeat = msg.yourSeat;
             net.isPublic = msg.isPublic; net.countdown = msg.countdown;
@@ -424,46 +552,48 @@
             SD.toast(msg.message);
           }
         });
-        conn.on('close', function () {
+        bus.subscribe(tp.to(myId));
+        bus.subscribe(tp.all);
+        bus.subscribe(tp.presence);
+        // hello until welcomed (host may be on a slower broker)
+        function hello() { sendUp({ t: 'hello', name: name }); }
+        hello();
+        net.helloTimer = setInterval(hello, 2000);
+        net.pingTimer = setInterval(function () { sendUp({ t: 'ping' }); }, 4000);
+        net.watchdogTimer = setInterval(function () {
+          if (!net || net.bus !== bus) return;
+          var now = Date.now();
           if (!settled) {
-            settled = true; clearTimeout(timer);
-            cleanup();
-            reject(new Error('রুমে ঢোকা যাচ্ছে না — হোস্ট হয়তো অফলাইন।'));
-            return;
+            if (!net.hostSeen && now - joinedAt > 7000) {
+              fail('এই কোডের রুম পাওয়া যায়নি — হোস্ট হয়তো অফলাইন, অথবা কোডটা ভুল। কোডটা আবার দেখে নাও।');
+            } else if (now - joinedAt > 16000) {
+              fail('রুমে ঢোকা যাচ্ছে না — হোস্ট সাড়া দিচ্ছে না। একটু পরে আবার চেষ্টা করো।');
+            }
+          } else if (net.hostSeen && now - net.lastHostMsg > 25000) {
+            hostGone();
           }
-          var wasStarted = net && net.started;
-          cleanup();
-          SD.showScreen('home');
-          SD.toast(wasStarted
-            ? 'হোস্ট রুম ছেড়ে গেছে, খেলা শেষ। নতুন গেম খুঁজে আবার খেলো।'
-            : 'হোস্ট রুম বন্ধ করে দিয়েছে।', 5200);
-        });
-        conn.on('error', function () {});
+        }, 1000);
       });
-      peer.on('error', function (err) {
-        if (settled) return;
-        settled = true; clearTimeout(timer);
-        try { peer.destroy(); } catch (e) {}
-        if (err.type === 'peer-unavailable') {
-          reject(new Error('এই কোডের রুম পাওয়া যায়নি — হোস্ট হয়তো অফলাইন, অথবা কোড ভুল।'));
-        } else {
-          reject(new Error('সংযোগে সমস্যা হয়েছে (' + err.type + ')। আবার চেষ্টা করো।'));
-        }
-      });
+    }).catch(function (err) {
+      if (err && err.message === 'mqtt-lib-missing') {
+        throw new Error('অনলাইন লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করো।');
+      }
+      if (err && err.message === 'mqtt-unreachable') {
+        throw new Error('রিলে সার্ভারে পৌঁছানো যাচ্ছে না। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করো।');
+      }
+      throw err;
     });
   }
   function guestAction(action) {
-    if (net && net.role === 'guest' && net.conn.open) {
-      net.conn.send({ t: 'action', action: action });
-    }
+    if (net && net.role === 'guest') sendUp({ t: 'action', action: action });
   }
   function guestChatSend(kind, payload) {
-    if (!net || net.role !== 'guest' || !net.conn.open) return;
+    if (!net || net.role !== 'guest') return;
     if (kind === 'chat') {
-      net.conn.send({ t: 'chat', text: payload.text,
-        replyToId: payload.replyTo ? payload.replyTo.id : null });
+      sendUp({ t: 'chat', text: payload.text,
+               replyToId: payload.replyTo ? payload.replyTo.id : null });
     } else if (kind === 'reaction') {
-      net.conn.send({ t: 'reaction', msgId: payload.msgId, emoji: payload.emoji });
+      sendUp({ t: 'reaction', msgId: payload.msgId, emoji: payload.emoji });
     }
   }
 
@@ -500,12 +630,12 @@
         if (net.role === 'host') {
           if (net.seats[target].kind === 'empty' && !net.started) {
             net.seats[target] = net.seats[net.mySeat];
-            net.seats[net.mySeat] = { name: '', kind: 'empty', peerId: null, host: false, connected: false };
+            net.seats[net.mySeat] = { name: '', kind: 'empty', clientId: null, host: false, connected: false, lastSeen: 0 };
             net.mySeat = target;
             broadcastLobby();
           }
-        } else if (net.conn.open) {
-          net.conn.send({ t: 'seat', seat: target });
+        } else {
+          sendUp({ t: 'seat', seat: target });
         }
       });
     });

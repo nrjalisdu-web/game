@@ -1,5 +1,5 @@
 /* সাতের ডাক — room chat store: messages, quoted replies, emoji reactions.
-   Transport-agnostic (PeerJS relay in online.js); pure logic unit-tested. */
+   Transport-agnostic (MQTT relay in online.js); pure logic unit-tested. */
 (function (global) {
   'use strict';
   var counter = 0;
