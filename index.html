@@ -199,10 +199,12 @@ html[data-theme="day"] #splash{background:linear-gradient(180deg,#bae6fd 0%,#dcf
 
 <!-- chat -->
 <button id="chatFab" class="chat-fab hidden" title="চ্যাট">💬<span id="chatBadge" class="chat-badge hidden">0</span></button>
+<div id="chatBackdrop" class="chat-backdrop hidden" title="খেলায় ফিরুন"></div>
 <aside id="chatPanel" class="chat-panel hidden" aria-label="চ্যাট">
   <div class="chat-head">
+    <button id="chatBackBtn" class="chat-back-btn" type="button">⬅️ খেলায় ফিরুন</button>
     <strong>💬 রুমের চ্যাট</strong>
-    <button id="chatCloseBtn" class="icon-btn">✕</button>
+    <button id="chatCloseBtn" class="icon-btn chat-close-btn" type="button" title="বন্ধ করুন" aria-label="চ্যাট বন্ধ করুন">✕</button>
   </div>
   <div id="chatMessages" class="chat-messages"></div>
   <div id="chatReplyBar" class="chat-reply-bar hidden"></div>
