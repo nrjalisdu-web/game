@@ -1207,3 +1207,86 @@ body.playing .action-bar > .bid-row { flex: none; }
   .see-trump-btn { font-size: .84rem; padding: 8px 11px; }
   .cant-follow { font-size: .78rem; }
 }
+
+/* ===== safe areas + finishing polish =====
+   The phone status bar / notch and the gesture bar must never cover
+   the top bar, the cards or the chat button. In the Android app the
+   native side also pads the WebView by the real window insets, so
+   env(safe-area-inset-*) here is a second line of defence for
+   browsers and notched phones. */
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+}
+.topbar {
+  height: calc(56px + var(--sat));
+  padding-top: calc(6px + var(--sat));
+  padding-left: calc(10px + var(--sal));
+  padding-right: calc(10px + var(--sar));
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--surface-strong) 96%, transparent),
+    color-mix(in srgb, var(--surface-strong) 78%, transparent));
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
+  box-shadow: 0 8px 24px rgba(0,0,0,.22);
+}
+@media (max-width: 480px) {
+  .topbar { height: calc(54px + var(--sat)); padding-top: calc(6px + var(--sat)); }
+}
+main { padding-bottom: calc(28px + var(--sab)); }
+body.playing main { padding-bottom: calc(4px + var(--sab)); }
+.chat-fab { bottom: calc(18px + var(--sab)); right: calc(16px + var(--sar)); }
+@media (max-width: 640px) {
+  .chat-fab { bottom: calc(14px + var(--sab)); right: calc(12px + var(--sar)); }
+}
+.chat-panel { padding-bottom: var(--sab); }
+.music-panel { top: calc(64px + var(--sat)); }
+@media (max-width: 480px) { .music-panel { top: calc(62px + var(--sat)); } }
+.splash { padding-top: var(--sat); padding-bottom: var(--sab); }
+.overlay { padding-top: calc(16px + var(--sat)); padding-bottom: calc(16px + var(--sab)); }
+
+/* top-bar buttons: neat pills, same height, soft gold rim on hover */
+.top-actions .icon-btn {
+  border-radius: 999px;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--surface) 92%, #fff 8%),
+    var(--surface));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 4px 12px rgba(0,0,0,.18);
+}
+.top-actions .icon-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--border));
+}
+.brand-logo { border-radius: 10px; outline: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+
+/* score bar: glassy chips with a soft inner light */
+body.playing .score-chip {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--surface-strong) 94%, #fff 6%),
+    var(--surface-strong));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 6px 16px rgba(0,0,0,.2);
+}
+
+/* table centre: faint logo watermark + suit ring so the big empty
+   middle of the felt looks finished, never distracting. Drawn with
+   pseudo-elements under the seats/cards (z-index below .seat). */
+.felt::before {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: min(46cqmin, 300px); aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.14);
+  box-shadow: inset 0 0 0 10px rgba(255,255,255,.035),
+              inset 0 0 60px rgba(0,0,0,.16);
+  background: url("../assets/logo-en.svg") center / 58% no-repeat;
+  opacity: .16; pointer-events: none; z-index: 0;
+}
+.felt::after {
+  content: "♠ ♥ ♦ ♣"; position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(15px, 4.6cqmin, 26px); letter-spacing: .55em;
+  text-indent: .55em; color: rgba(255,255,255,.20);
+  pointer-events: none; z-index: 0; white-space: nowrap;
+}
+html[data-theme="day"] .felt::before { opacity: .13; }
+html[data-theme="day"] .felt::after { color: rgba(255,255,255,.28); }

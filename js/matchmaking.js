@@ -14,7 +14,10 @@
   var BROKERS = [
     'wss://broker.emqx.io:8084/mqtt',
     'wss://broker.hivemq.com:8884/mqtt',
-    'wss://test.mosquitto.org:8081/mqtt'
+    'wss://test.mosquitto.org:8081/mqtt',
+    // port 443: passes networks that block the uncommon broker ports,
+    // so host and guest are far more likely to share a live broker
+    'wss://mqtt.eclipseprojects.io:443/mqtt'
   ];
   var MAX_AGE_MS = 180000; // host may be in Messenger: announcement stays valid 3 min
 
@@ -124,6 +127,17 @@
             if (!c.connected) { try { c.reconnect(); } catch (e) {} }
           });
         },
+        // hard restart every broker connection (fresh clientIds).
+        // Heals the stuck state where retained presence is visible
+        // but the live path to the host is dead: subscriptions are
+        // replayed and onBrokerConnect fires again on each broker.
+        restart: function () {
+          if (closed) return;
+          var old = clients;
+          clients = [];
+          old.forEach(function (c) { try { c.end(true); } catch (e) {} });
+          BROKERS.forEach(function (url, i) { makeClient(url, i); });
+        },
         close: function () {
           closed = true;
           clients.forEach(function (c) { try { c.end(true); } catch (e) {} });
@@ -153,19 +167,23 @@
         }
       }, opts.timeoutMs || 9000);
 
-      BROKERS.forEach(function (url, i) {
+      function makeClient(url, i) {
         var client;
         try {
           var connectOpts = {
-            // unique per broker connection; the logical sender id travels
-            // inside every envelope, not in the MQTT clientId
-            // stable id per broker + persistent session: the broker
-            // queues QoS-1 messages while this tab is in the background
-            // or briefly disconnected, and delivers them on return
-            clientId: clientId + '-' + i,
+            // Unique per broker AND per connection attempt. The logical
+            // sender id travels inside every envelope, not in the MQTT
+            // clientId. A stable clientId + persistent session caused
+            // takeover ping-pong (same guest id alive in two tabs /
+            // webviews) and stale broker sessions swallowing messages,
+            // which left joiners stuck on "host is away" forever.
+            // Recovery does not need broker queueing: hello/ping retry
+            // and the host re-broadcasts state on return.
+            clientId: clientId + '-' + i + '-' +
+              Math.random().toString(36).slice(2, 8),
             connectTimeout: 7000,
-            reconnectPeriod: 4000,
-            clean: false,
+            reconnectPeriod: 3000,
+            clean: true,
             // long keepalive: background tabs get their timers throttled
             // to ~1/min, so a 30s keepalive made brokers drop the host
             // (firing the will) just for switching to Messenger
@@ -194,7 +212,8 @@
           deliver(topic, payload.toString());
         });
         client.on('error', function () { /* reconnectPeriod retries */ });
-      });
+      }
+      BROKERS.forEach(function (url, i) { makeClient(url, i); });
       if (!clients.length) { clearTimeout(timer); reject(new Error('mqtt-unreachable')); }
     });
   }

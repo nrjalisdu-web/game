@@ -123,7 +123,10 @@
   function cleanup() {
     if (!net) return;
     var old = net;
-    if (old.role === 'host') storageSet('sessionStorage', 'sd-host-room', null);
+    if (old.role === 'host') {
+      storageSet('sessionStorage', 'sd-host-room', null);
+      storageSet('localStorage', 'sd-host-room', null);
+    }
     if (old.driver) old.driver.stop();
     if (old.announcer) old.announcer.stop();
     if (old.countdownTimer) clearInterval(old.countdownTimer);
@@ -191,10 +194,7 @@
       if (net.announcer) net.announcer.update();
     } else {
       sendUp({ t: 'ping' });
-      if (!net.welcomed) {
-        sendUp({ t: 'hello', name: SD.myName(),
-                 seat: net.preferredSeat == null ? null : net.preferredSeat });
-      }
+      if (!net.welcomed && net._hello) net._hello();
     }
     void wasHiddenLong;
   }
@@ -245,6 +245,26 @@
       started: !!net.started, away: !!away, ts: Date.now()
     }), { retain: true });
   }
+  /* Every heartbeat also re-subscribes: if a broker dropped the
+     host's subscription while the tab/app was in the background,
+     this heals it within seconds instead of guests waiting forever
+     in front of a retained "host away" presence. */
+  function hostHeartbeat() {
+    if (!net || net.role !== 'host' || !net.bus) return;
+    net.bus.subscribe(net.topics.up);
+    net.bus.subscribe(net.topics.all);
+    publishPresence();
+    saveHostRoom();
+  }
+  /* Welcome goes to the guest's private topic AND the shared topic
+     (it carries no hand): if either subscription path is broken on
+     the one broker both sides share, the other still lands. */
+  function sendWelcome(fromId) {
+    var msg = { t: 'welcome', yourId: fromId, code: net.code,
+                chatHistory: net.chatStore.messages, music: net.music };
+    sendTo(fromId, msg);
+    broadcastAll(msg);
+  }
   /* Persist the host room (engine included — it is plain JSON) so a
      reload / tab-kill restores the same room, code and game. */
   var lastSaveAt = 0;
@@ -254,12 +274,17 @@
     if (now - lastSaveAt < 800) return;
     lastSaveAt = now;
     try {
-      storageSet('sessionStorage', 'sd-host-room', JSON.stringify({
+      var savedRoom = JSON.stringify({
         code: net.code, myId: net.myId, isPublic: net.isPublic,
         seats: net.seats, mySeat: net.mySeat, started: net.started,
         atTable: net.atTable, engine: net.engine, music: net.music,
         chat: net.chatStore ? net.chatStore.messages : [], ts: now
-      }));
+      });
+      storageSet('sessionStorage', 'sd-host-room', savedRoom);
+      // localStorage too: if Android kills the app process while the
+      // host is in Messenger, sessionStorage dies with it and the room
+      // looked alive (retained presence) but nobody could ever join.
+      storageSet('localStorage', 'sd-host-room', savedRoom);
     } catch (e) {}
   }
   function createRoom(isPublic) {
@@ -315,14 +340,16 @@
           net.seats[0] = { name: name, kind: 'human', clientId: myId,
                            host: true, connected: true, lastSeen: Date.now() };
           bus.onMessage(function (topic, text) {
-            if (!net || net.bus !== bus || topic !== tp.up) return;
+            if (!net || net.bus !== bus ||
+                (topic !== tp.up && topic !== tp.all)) return;
             var msg = parseMsg(text);
             if (!msg || msg.from === myId) return; // ignore own messages
             onGuestMessage(msg.from, msg);
           });
           bus.subscribe(tp.up);
+          bus.subscribe(tp.all); // second hello path (dedupe by mid)
           publishPresence();
-          net.heartbeatTimer = setInterval(publishPresence, 5000);
+          net.heartbeatTimer = setInterval(hostHeartbeat, 5000);
           net.watchdogTimer = setInterval(hostWatchdog, 3000);
           SD.chat.reset(myId);
           SD.chat.setSendFn(hostChatSend);
@@ -401,8 +428,7 @@
       var existing = seatOfClient(fromId);
       if (existing !== -1) { // duplicate hello (retry / reconnect / return)
         seatReturned(existing);
-        sendTo(fromId, { t: 'welcome', yourId: fromId, code: net.code,
-                         chatHistory: net.chatStore.messages, music: net.music });
+        sendWelcome(fromId);
         broadcastLobby();
         if (net.started) sendStateTo(fromId, existing, []);
         return;
@@ -423,8 +449,7 @@
         if (reclaiming) net.engine.players[seat].name = name;
       }
       if (reclaiming && net.driver) net.driver.poke(); // bot stops
-      sendTo(fromId, { t: 'welcome', yourId: fromId, code: net.code,
-                       chatHistory: net.chatStore.messages, music: net.music });
+      sendWelcome(fromId);
       systemChat('sys_joined', name);
       broadcastLobby();
       if (net.started) sendStateTo(fromId, seat, []);
@@ -520,6 +545,15 @@
           atTable: !!net.atTable });
       }
     });
+    // shared-topic copy (no hands in a lobby): a guest whose private
+    // topic path is broken still sees the seats and their own seat
+    var seatByClient = {};
+    net.seats.forEach(function (s, seat) {
+      if (s.kind === 'human' && s.clientId) seatByClient[s.clientId] = seat;
+    });
+    broadcastAll({ t: 'lobbyAll', code: net.code, seats: publicSeats(),
+      seatByClient: seatByClient, isPublic: net.isPublic,
+      countdown: net.countdown, atTable: !!net.atTable });
     if (net.atTable && !net.started) renderWaiting(net.seats, net.mySeat, true);
     else renderLobby(net.seats, net.mySeat, true);
     if (net.announcer) net.announcer.update();
@@ -722,8 +756,7 @@
       onBrokerConnect: function () {
         if (net && net.role === 'guest' && net.myId === myId) {
           sendUp({ t: 'ping' });
-          if (!net.welcomed) sendUp({ t: 'hello', name: name,
-            seat: preferredSeat == null ? null : preferredSeat });
+          if (!net.welcomed && net._hello) net._hello();
         }
       } }).then(function (bus) {
       return new Promise(function (resolve, reject) {
@@ -777,6 +810,7 @@
             if (settled) hostGone();
             else fail(t('joinFailedHostClosed'));
           } else if (msg.t === 'welcome') {
+            if (msg.yourId && msg.yourId !== myId) return; // for another guest
             if (net.welcomed) return; // duplicate hello answer
             net.welcomed = true;
             if (!settled) { settled = true; resolve(code); }
@@ -795,6 +829,16 @@
             $('lobbyStatus').textContent = t('joinedWait');
           } else if (msg.t === 'full') {
             if (!settled) fail(t('roomFull'));
+          } else if (msg.t === 'lobbyAll') {
+            if (!net.welcomed || !msg.seatByClient ||
+                msg.seatByClient[myId] == null) return;
+            net.seats = msg.seats; net.mySeat = msg.seatByClient[myId];
+            net.isPublic = msg.isPublic; net.countdown = msg.countdown;
+            net.atTable = !!msg.atTable;
+            if (!net.started) {
+              if (net.atTable) renderWaiting(msg.seats, net.mySeat, false);
+              else renderLobby(msg.seats, net.mySeat, false);
+            }
           } else if (msg.t === 'lobby') {
             net.seats = msg.seats; net.mySeat = msg.yourSeat;
             net.isPublic = msg.isPublic; net.countdown = msg.countdown;
@@ -827,12 +871,22 @@
         bus.subscribe(tp.to(myId));
         bus.subscribe(tp.all);
         bus.subscribe(tp.presence);
-        // hello until welcomed (host may be on a slower broker)
-        function hello() { sendUp({ t: 'hello', name: name, seat: preferredSeat == null ? null : preferredSeat }); }
+        // hello until welcomed (host may be on a slower broker).
+        // Sent on BOTH topics with the same envelope id: the host
+        // dedupes, and a broken subscription on one path cannot
+        // leave the guest stuck outside a live room.
+        function hello() {
+          var msg = envelope(net, { t: 'hello', name: name,
+            seat: preferredSeat == null ? null : preferredSeat });
+          bus.publish(tp.up, msg);
+          bus.publish(tp.all, msg);
+        }
+        net._hello = hello;
         hello();
         net.helloTimer = setInterval(hello, 2000);
         net.pingTimer = setInterval(function () { sendUp({ t: 'ping' }); }, 4000);
         var awayToastShown = false;
+        var lastRestartAt = 0;
         net.watchdogTimer = setInterval(function () {
           if (!net || net.bus !== bus) return;
           var now = Date.now();
@@ -843,10 +897,18 @@
             } else if (net.hostSeen && now - joinedAt > waitLimit) {
               fail(t('hostNoResponse'));
             } else if (net.hostSeen && now - joinedAt > 6000) {
-              // host is in Messenger sending the code: wait patiently,
-              // hello keeps retrying and joins the moment they return
+              // Fresh presence but no welcome = live host, broken path:
+              // say so honestly and hard-restart the broker connections
+              // every 20s (fresh clientIds, subscriptions replayed,
+              // hello re-sent) until the join lands. Stale/away
+              // presence = host really is in Messenger: wait patiently.
               var el = $('onlineStatus');
-              if (el) el.textContent = t('hostAwayWaiting');
+              if (el) el.textContent = t(net.hostAway
+                ? 'hostAwayWaiting' : 'hostConnecting');
+              if (now - lastRestartAt > 20000 && bus.restart) {
+                lastRestartAt = now;
+                bus.restart();
+              }
             }
           } else if (net.hostSeen && now - net.lastHostMsg > 30000 &&
                      !awayToastShown) {
@@ -1311,14 +1373,16 @@
         Chat.addMessage(net.chatStore, m);
       });
       bus.onMessage(function (topic, text) {
-        if (!net || net.bus !== bus || topic !== tp.up) return;
+        if (!net || net.bus !== bus ||
+            (topic !== tp.up && topic !== tp.all)) return;
         var msg = parseMsg(text);
         if (!msg || msg.from === saved.myId) return;
         onGuestMessage(msg.from, msg);
       });
       bus.subscribe(tp.up);
+      bus.subscribe(tp.all); // second hello path (dedupe by mid)
       publishPresence();
-      net.heartbeatTimer = setInterval(publishPresence, 5000);
+      net.heartbeatTimer = setInterval(hostHeartbeat, 5000);
       net.watchdogTimer = setInterval(hostWatchdog, 3000);
       SD.chat.reset(saved.myId);
       (saved.chat || []).forEach(function (m) { SD.chat.incoming(m); });
@@ -1360,7 +1424,8 @@
   }
   (function maybeResume() {
     if (roomParam) return; // joining someone else's room via link
-    var raw = storageGet('sessionStorage', 'sd-host-room');
+    var raw = storageGet('sessionStorage', 'sd-host-room') ||
+              storageGet('localStorage', 'sd-host-room');
     if (!raw) return;
     try {
       var saved = JSON.parse(raw);
@@ -1369,6 +1434,7 @@
         resumeHostRoom(saved);
       } else {
         storageSet('sessionStorage', 'sd-host-room', null);
+        storageSet('localStorage', 'sd-host-room', null);
       }
     } catch (e) {}
   })();

@@ -1,0 +1,10 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.gmnaimurrahman.saaterdaak",
+    "sha256_cert_fingerprints": [
+      "1C:74:3F:E2:13:91:27:52:1B:62:C8:99:0F:57:5A:86:11:4A:22:F3:02:C1:FB:82:84:59:75:49:14:FD:2D:5E"
+    ]
+  }
+}]
